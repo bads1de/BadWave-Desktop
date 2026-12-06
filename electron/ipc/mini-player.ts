@@ -1,5 +1,5 @@
 import { CHANNELS } from "../channels";
-import { ipcMain, BrowserWindow } from "electron";
+import { ipcMain } from "electron";
 import {
   getMiniPlayerWindow,
   createMiniPlayer,
@@ -16,10 +16,16 @@ export function setupMiniPlayerHandlers() {
   // ミニプレイヤーを開く
   ipcMain.handle(CHANNELS.MINI_PLAYER_OPEN, async () => {
     try {
+      const existing = getMiniPlayerWindow();
+      const wasOpen = Boolean(existing && !existing.isDestroyed());
+
       await createMiniPlayer();
 
-      // メインウィンドウに状態再送信をリクエスト（ウィンドウが新規作成されたかどうかにかかわらず実行）
-      sendToMainWindow(CHANNELS.MINI_PLAYER_REQUEST_STATE);
+      // 既存ウィンドウを再表示した場合のみ状態再送信をリクエスト
+      // （新規作成時は mini-player.html の ready() が 1 回だけリクエストする）
+      if (wasOpen) {
+        sendToMainWindow(CHANNELS.MINI_PLAYER_REQUEST_STATE);
+      }
 
       return { success: true };
     } catch (error) {
@@ -29,16 +35,8 @@ export function setupMiniPlayerHandlers() {
   });
 
   // ミニプレイヤーを閉じる
-  ipcMain.handle(CHANNELS.MINI_PLAYER_CLOSE, (event) => {
+  ipcMain.handle(CHANNELS.MINI_PLAYER_CLOSE, () => {
     try {
-      // event.senderからウィンドウを取得して閉じる（ミニプレイヤー自身から呼ばれた場合）
-      const callerWindow = BrowserWindow.fromWebContents(event.sender);
-      if (callerWindow && !callerWindow.isDestroyed()) {
-        callerWindow.close();
-        return { success: true };
-      }
-
-      // それ以外の場合は通常の閉じ方を試す
       closeMiniPlayer();
       return { success: true };
     } catch (error) {

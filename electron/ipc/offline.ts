@@ -10,6 +10,7 @@ import type { SongDownloadPayload } from "../../types/local";
 import { validateInput, songDownloadPayloadSchema, songIdSchema } from "../lib/ipc-validate";
 import { getErrorMessage } from "../lib/error";
 import { isLocalSongId, extractFilePathFromLocalId } from "../lib/song-id";
+import { assertAllowedMediaPath } from "../lib/path-guard";
 import { downloadToFile } from "../lib/download";
 
 export const setupOfflineDownloadHandlers = () => {
@@ -121,6 +122,7 @@ export const setupOfflineDownloadHandlers = () => {
         if (!filePath) {
           return { isDownloaded: false };
         }
+        assertAllowedMediaPath(filePath);
         const exists = await fs.promises
           .stat(filePath)
           .then((s) => s.isFile())
@@ -217,21 +219,21 @@ export const setupOfflineDownloadHandlers = () => {
         filesToDelete.push(toLocalPath(songRecord.videoPath));
       }
 
-      // 実際のファイルを削除 (存在しない場合はスキップ)
-      for (const filePath of filesToDelete) {
-        try {
-          if (fs.existsSync(filePath)) {
-            await fs.promises.unlink(filePath);
-          }
-        } catch (err) {
-          if (err instanceof Error && (err as NodeJS.ErrnoException).code !== "ENOENT") {
-            // ignore
-          }
-        }
-      }
+      // 実際のファイルを並列削除 (存在しない場合はスキップ)
+      await Promise.allSettled(
+        filesToDelete.map((filePath) => fs.promises.unlink(filePath)),
+      );
 
-      // 3. データベースからレコードを削除
-      await db.delete(songs).where(eq(songs.id, songId));
+      // 3. メタデータおよび playlist_songs / liked_songs 関連を保持したままローカルパスのみクリア
+      await db
+        .update(songs)
+        .set({
+          songPath: null,
+          imagePath: null,
+          videoPath: null,
+          downloadedAt: null,
+        })
+        .where(eq(songs.id, songId));
 
       return { success: true };
     } catch (error) {

@@ -2,6 +2,12 @@ import { ipcMain, app } from "electron";
 import * as fs from "fs";
 import * as http from "http";
 import * as https from "https";
+import { generateLocalSongId } from "@/electron/lib/song-id";
+
+const mockUpdateWhere = jest.fn().mockResolvedValue(undefined);
+const mockUpdateSet = jest.fn(() => ({
+  where: mockUpdateWhere,
+}));
 
 const mockDb = {
   query: {
@@ -14,6 +20,9 @@ const mockDb = {
     values: jest.fn(() => ({
       onConflictDoUpdate: jest.fn().mockResolvedValue(undefined),
     })),
+  })),
+  update: jest.fn(() => ({
+    set: mockUpdateSet,
   })),
   delete: jest.fn(() => ({
     where: jest.fn().mockResolvedValue(undefined),
@@ -36,6 +45,7 @@ jest.mock("fs", () => {
     promises: {
       mkdir: jest.fn().mockResolvedValue(undefined),
       unlink: jest.fn().mockResolvedValue(undefined),
+      stat: jest.fn(),
     },
     existsSync: jest.fn(),
     createWriteStream: jest.fn(),
@@ -112,6 +122,22 @@ describe("electron/ipc/offline", () => {
 
       expect(result).toEqual({ isDownloaded: false });
     });
+
+    it("local_ ID に非メディア拡張子が含まれる場合は stat せず false を返す", async () => {
+      const invalidId = generateLocalSongId("C:/Windows/win.ini");
+      const result = await invoke("check-offline-status", invalidId);
+
+      expect(fs.promises.stat).not.toHaveBeenCalled();
+      expect(result).toEqual({ isDownloaded: false });
+    });
+
+    it("local_ ID にパストラバーサルが含まれる場合は stat せず false を返す", async () => {
+      const traversalId = generateLocalSongId("C:/music/../secret.mp3");
+      const result = await invoke("check-offline-status", traversalId);
+
+      expect(fs.promises.stat).not.toHaveBeenCalled();
+      expect(result).toEqual({ isDownloaded: false });
+    });
   });
 
   describe("get-offline-songs", () => {
@@ -158,19 +184,27 @@ describe("electron/ipc/offline", () => {
   });
 
   describe("delete-offline-song", () => {
-    it("should delete song record and files", async () => {
+    it("should clear local paths via update without deleting song record", async () => {
       mockDb.query.songs.findFirst.mockResolvedValue({
         id: "song-1",
         songPath: "badwave://file/song.mp3",
         imagePath: "badwave://file/image.jpg",
         videoPath: null,
       });
-      (fs.existsSync as jest.Mock).mockReturnValue(true);
 
       const result = await invoke("delete-offline-song", "song-1");
 
       expect(result).toEqual({ success: true });
+      expect(fs.existsSync).not.toHaveBeenCalled();
       expect(fs.promises.unlink).toHaveBeenCalledTimes(2);
+      expect(mockDb.delete).not.toHaveBeenCalled();
+      expect(mockDb.update).toHaveBeenCalledTimes(1);
+      expect(mockUpdateSet).toHaveBeenCalledWith({
+        songPath: null,
+        imagePath: null,
+        videoPath: null,
+        downloadedAt: null,
+      });
     });
 
     it("should return error when song not found", async () => {

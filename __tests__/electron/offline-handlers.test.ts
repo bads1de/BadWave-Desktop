@@ -67,6 +67,7 @@ describe("Offline IPC Handlers - DB Operations", () => {
   beforeAll(() => {
     // インメモリデータベースを作成
     sqlite = new Database(":memory:");
+    sqlite.pragma("foreign_keys = ON");
     db = drizzle(sqlite, { schema });
 
     // マイグレーションを実行
@@ -180,6 +181,53 @@ describe("Offline IPC Handlers - DB Operations", () => {
       expect(remainingSongs).toHaveLength(2);
       expect(remainingSongs.map((s) => s.id)).toContain("offline-song-2");
       expect(remainingSongs.map((s) => s.id)).toContain("online-song-1");
+    });
+
+    test("should preserve song metadata, liked_songs, and playlist_songs when clearing offline paths", async () => {
+      await db.insert(schema.playlists).values({
+        id: "pl-1",
+        userId: "user-123",
+        title: "Test Playlist",
+      });
+      await db.insert(schema.playlistSongs).values({
+        id: "pl-1_offline-song-1",
+        playlistId: "pl-1",
+        songId: "offline-song-1",
+        addedAt: new Date().toISOString(),
+      });
+      await db.insert(schema.likedSongs).values({
+        userId: "user-123",
+        songId: "offline-song-1",
+        likedAt: new Date().toISOString(),
+      });
+
+      // オフライン削除はローカルパス列のみ NULL 化する
+      await db
+        .update(schema.songs)
+        .set({
+          songPath: null,
+          imagePath: null,
+          videoPath: null,
+          downloadedAt: null,
+        })
+        .where(eq(schema.songs.id, "offline-song-1"));
+
+      const songAfter = await db.query.songs.findFirst({
+        where: eq(schema.songs.id, "offline-song-1"),
+      });
+      expect(songAfter).toBeDefined();
+      expect(songAfter?.songPath).toBeNull();
+      expect(songAfter?.title).toBe("Downloaded Song 1");
+
+      const offlineSongs = await db.query.songs.findMany({
+        where: isNotNull(schema.songs.songPath),
+      });
+      expect(offlineSongs.map((s) => s.id)).not.toContain("offline-song-1");
+
+      const likedAfter = await db.query.likedSongs.findMany();
+      const playlistSongsAfter = await db.query.playlistSongs.findMany();
+      expect(likedAfter).toHaveLength(1);
+      expect(playlistSongsAfter).toHaveLength(1);
     });
 
     test("should return no error when deleting non-existent song", async () => {
