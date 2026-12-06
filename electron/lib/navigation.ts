@@ -15,12 +15,31 @@ const TRUSTED_NAV_HOSTS = [
 ];
 
 export function isNavigationAllowed(navigationUrl: string): boolean {
-  if (navigationUrl.startsWith("http://localhost:")) return true;
-  if (navigationUrl.startsWith("badwave://")) return true;
-
   try {
     const url = new URL(navigationUrl);
-    if (url.protocol !== "https:" && url.protocol !== "http:") return false;
+
+    if (url.protocol === "badwave:") {
+      return true;
+    }
+
+    // userinfo (@) によるホスト偽装を防止
+    if (url.username || url.password) {
+      return false;
+    }
+
+    // ローカル開発・Standaloneサーバーのみ http を許可
+    if (
+      url.protocol === "http:" &&
+      (url.hostname === "localhost" || url.hostname === "127.0.0.1")
+    ) {
+      return true;
+    }
+
+    // 外部 OAuth プロバイダーは https のみ許可
+    if (url.protocol !== "https:") {
+      return false;
+    }
+
     return TRUSTED_NAV_HOSTS.some(
       (host) => url.hostname === host || url.hostname.endsWith(`.${host}`),
     );

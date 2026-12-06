@@ -64,6 +64,18 @@ export const ELECTRON_STORE_KEYS = {
   VOLUME: "player_volume",
   RIGHT_SIDEBAR_WIDTH: "right_sidebar_width",
   RIGHT_SIDEBAR_CLOSED: "right_sidebar_closed",
+  QUERY_CACHE: "BADWAVE_QUERY_CACHE",
   MUSIC_LIBRARY: "music_library",
   MUSIC_LIBRARY_LAST_SCAN: "music_library_last_scan",
 } as const;
+
+/**
+ * レンダラーから `get-store-value` / `set-store-value` IPC 経由でアクセスを許可するキー。
+ * 内部専用キー (`music_library`, `cachedUser` など) への不正アクセス・改ざんを防止する。
+ */
+export const RENDERER_ALLOWED_STORE_KEYS = [
+  ELECTRON_STORE_KEYS.VOLUME,
+  ELECTRON_STORE_KEYS.RIGHT_SIDEBAR_WIDTH,
+  ELECTRON_STORE_KEYS.RIGHT_SIDEBAR_CLOSED,
+  ELECTRON_STORE_KEYS.QUERY_CACHE,
+] as const;

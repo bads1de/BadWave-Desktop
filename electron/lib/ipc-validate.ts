@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { LOCAL_SONG_ID_PREFIX } from "./song-id";
+import { RENDERER_ALLOWED_STORE_KEYS } from "../constants";
 
 /**
  * 共通ZodスキーマとIPC入力検証ヘルパー
@@ -15,7 +16,6 @@ const MAX_FILENAME_LENGTH = 255;
 const MAX_URL_LENGTH = 2048;
 const MAX_AUDIO_PATH_LENGTH = 2048;
 const MAX_LYRICS_LENGTH = 50000;
-const MAX_STORE_KEY_LENGTH = 64;
 
 /**
  * 汎用IDスキーマ (UUIDや数値IDを想定)
@@ -98,19 +98,34 @@ export const externalUrlSchema = z
   );
 
 /**
- * 認証用URLスキーマ: SupabaseのコールバックURLのみ許可
- * ※ `auth/callback` を含む、またはSupabaseのドメイン
+ * 認証用URLスキーマ: 信頼できる OAuth プロバイダー (https) またはローカルコールバック (http://localhost|127.0.0.1) のみ許可
  */
 export const authUrlSchema = externalUrlSchema.refine(
   (s) => {
     try {
       const u = new URL(s);
-      return (
-        u.hostname.endsWith(".supabase.co") ||
-        u.hostname.endsWith(".supabase.in") ||
-        u.hostname === "accounts.google.com" ||
+      if (u.username || u.password) {
+        return false;
+      }
+
+      if (
+        u.protocol === "https:" &&
+        (u.hostname.endsWith(".supabase.co") ||
+          u.hostname.endsWith(".supabase.in") ||
+          u.hostname === "accounts.google.com")
+      ) {
+        return true;
+      }
+
+      if (
+        u.protocol === "http:" &&
+        (u.hostname === "localhost" || u.hostname === "127.0.0.1") &&
         u.pathname.includes("/auth/callback")
-      );
+      ) {
+        return true;
+      }
+
+      return false;
     } catch {
       return false;
     }
@@ -119,13 +134,9 @@ export const authUrlSchema = externalUrlSchema.refine(
 );
 
 /**
- * 設定ストアキー: 英数字とドット/アンダースコアのみ
+ * 設定ストアキー: レンダラーへ公開を許可するホワイトリストのみ
  */
-export const storeKeySchema = z
-  .string()
-  .min(1, "Store key cannot be empty")
-  .max(MAX_STORE_KEY_LENGTH, `Store key must be ${MAX_STORE_KEY_LENGTH} chars or less`)
-  .regex(/^[A-Za-z0-9._-]+$/, "Store key contains invalid characters");
+export const storeKeySchema = z.enum(RENDERER_ALLOWED_STORE_KEYS);
 
 /**
  * 設定ストア値: JSONシリアライズ可能な型に限定

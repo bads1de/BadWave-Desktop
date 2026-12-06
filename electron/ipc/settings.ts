@@ -1,5 +1,5 @@
 import { CHANNELS } from "../channels";
-import { ipcMain, session } from "electron";
+import { app, ipcMain, session } from "electron";
 import { z } from "zod";
 import store from "../lib/store";
 import { debugLog } from "../utils";
@@ -50,19 +50,28 @@ export function setupSettingsHandlers() {
     },
   );
 
-  // オフラインモードのシミュレーションを切り替え（開発用）
+  // オフラインモードのシミュレーションを切り替え（開発用のみ）
   ipcMain.handle(CHANNELS.TOGGLE_OFFLINE_SIMULATION, async () => {
+    if (app?.isPackaged) {
+      return { isOffline: false };
+    }
     applyOfflineSimulation(!isSimulatingOffline);
     return { isOffline: isSimulatingOffline };
   });
 
   // 現在のオフラインシミュレーション状態を取得
   ipcMain.handle(CHANNELS.GET_OFFLINE_SIMULATION_STATUS, () => {
+    if (app?.isPackaged) {
+      return { isOffline: false };
+    }
     return { isOffline: isSimulatingOffline };
   });
 
-  // オフラインシミュレーションを設定（明示的に ON/OFF）
+  // オフラインシミュレーションを設定（開発用のみ）
   ipcMain.handle(CHANNELS.SET_OFFLINE_SIMULATION, async (_, rawOffline: unknown) => {
+    if (app?.isPackaged) {
+      return { isOffline: false };
+    }
     const offline = validateInput(booleanSchema, rawOffline, CHANNELS.SET_OFFLINE_SIMULATION);
     applyOfflineSimulation(offline);
     return { isOffline: isSimulatingOffline };

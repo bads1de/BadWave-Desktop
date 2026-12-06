@@ -1,3 +1,4 @@
+import { app } from "electron";
 import { CHANNELS } from "../channels";
 import {
   songs,
@@ -170,19 +171,21 @@ export function setupQueryHandlers() {
     return result[0]?.count || 0;
   });
 
-  handleIpc(CHANNELS.DEBUG_DUMP_DB, async () => {
-    const liked = await db.select().from(likedSongs).limit(10);
-    const allSongs = await db.select().from(songs).limit(10);
-    const joined = await db
-      .select()
-      .from(likedSongs)
-      .leftJoin(
-        songs,
-        sql`CAST(${likedSongs.songId} AS TEXT) = CAST(${songs.id} AS TEXT)`
-      )
-      .limit(10);
-    return { liked, allSongs, joined };
-  });
+  if (!app?.isPackaged) {
+    handleIpc(CHANNELS.DEBUG_DUMP_DB, async () => {
+      const liked = await db.select().from(likedSongs).limit(10);
+      const allSongs = await db.select().from(songs).limit(10);
+      const joined = await db
+        .select()
+        .from(likedSongs)
+        .leftJoin(
+          songs,
+          sql`CAST(${likedSongs.songId} AS TEXT) = CAST(${songs.id} AS TEXT)`
+        )
+        .limit(10);
+      return { liked, allSongs, joined };
+    });
+  }
 
   handleValidatedIpc(
     CHANNELS.GET_SONG_BY_ID,

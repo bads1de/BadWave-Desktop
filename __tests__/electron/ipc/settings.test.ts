@@ -1,7 +1,14 @@
 import { ipcMain } from "electron";
 
+let mockIsPackaged = false;
+
 // Mocks
 jest.mock("electron", () => ({
+  app: {
+    get isPackaged() {
+      return mockIsPackaged;
+    },
+  },
   ipcMain: {
     handle: jest.fn(),
   },
@@ -29,6 +36,7 @@ describe("IPC: Settings", () => {
 
   beforeEach(() => {
     jest.clearAllMocks();
+    mockIsPackaged = false;
     handlers = {};
     (ipcMain.handle as jest.Mock).mockImplementation((channel, listener) => {
       handlers[channel] = listener;
@@ -50,17 +58,30 @@ describe("IPC: Settings", () => {
   };
 
   describe("Store operations", () => {
-    it("gets store value", async () => {
-      mockStore.get.mockReturnValue("some-value");
-      const result = await invoke("get-store-value", "key");
-      
-      expect(mockStore.get).toHaveBeenCalledWith("key");
-      expect(result).toBe("some-value");
+    it("gets store value for allowed key", async () => {
+      mockStore.get.mockReturnValue(0.8);
+      const result = await invoke("get-store-value", "player_volume");
+
+      expect(mockStore.get).toHaveBeenCalledWith("player_volume");
+      expect(result).toBe(0.8);
     });
 
-    it("sets store value", async () => {
-      await invoke("set-store-value", "key", "value");
-      expect(mockStore.set).toHaveBeenCalledWith("key", "value");
+    it("sets store value for allowed key", async () => {
+      await invoke("set-store-value", "player_volume", 0.5);
+      expect(mockStore.set).toHaveBeenCalledWith("player_volume", 0.5);
+    });
+
+    it("rejects internal keys such as music_library and cachedUser", async () => {
+      await expect(
+        invoke("get-store-value", "music_library"),
+      ).rejects.toThrow();
+      await expect(
+        invoke("set-store-value", "music_library", { directoryPath: "C:\\" }),
+      ).rejects.toThrow();
+      await expect(
+        invoke("set-store-value", "cachedUser", { id: "attacker" }),
+      ).rejects.toThrow();
+      expect(mockStore.set).not.toHaveBeenCalled();
     });
   });
 
@@ -87,6 +108,19 @@ describe("IPC: Settings", () => {
       expect(require("electron").session.defaultSession.enableNetworkEmulation).toHaveBeenCalledWith({
         offline: true,
       });
+    });
+
+    it("disables offline simulation mutations when app.isPackaged is true", async () => {
+      mockIsPackaged = true;
+
+      const toggleResult = await invoke("toggle-offline-simulation");
+      const setResult = await invoke("set-offline-simulation", true);
+
+      expect(toggleResult).toEqual({ isOffline: false });
+      expect(setResult).toEqual({ isOffline: false });
+      expect(
+        require("electron").session.defaultSession.enableNetworkEmulation,
+      ).not.toHaveBeenCalled();
     });
   });
 });

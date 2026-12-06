@@ -110,10 +110,22 @@ describe("electron/lib/ipc-validate", () => {
       ).toBe("https://accounts.google.com/o/oauth2/auth");
     });
 
-    it("should accept URLs with /auth/callback in path", () => {
+    it("should accept local callback URLs and reject arbitrary or insecure URLs", () => {
       expect(
         authUrlSchema.parse("http://localhost:3000/auth/callback"),
       ).toBe("http://localhost:3000/auth/callback");
+      expect(
+        authUrlSchema.parse("http://127.0.0.1:4321/auth/callback"),
+      ).toBe("http://127.0.0.1:4321/auth/callback");
+      expect(() =>
+        authUrlSchema.parse("https://evil.com/auth/callback"),
+      ).toThrow();
+      expect(() =>
+        authUrlSchema.parse("http://project.supabase.co/auth/v1/callback"),
+      ).toThrow();
+      expect(() =>
+        authUrlSchema.parse("http://localhost:3000@evil.com/auth/callback"),
+      ).toThrow();
     });
 
     it("should reject arbitrary URLs", () => {
@@ -124,14 +136,25 @@ describe("electron/lib/ipc-validate", () => {
   });
 
   describe("storeKeySchema", () => {
-    it("should accept valid keys", () => {
+    it("should accept allowed renderer store keys", () => {
       expect(storeKeySchema.parse("player_volume")).toBe("player_volume");
-      expect(storeKeySchema.parse("right-sidebar.closed")).toBe(
-        "right-sidebar.closed",
+      expect(storeKeySchema.parse("right_sidebar_width")).toBe(
+        "right_sidebar_width",
+      );
+      expect(storeKeySchema.parse("right_sidebar_closed")).toBe(
+        "right_sidebar_closed",
+      );
+      expect(storeKeySchema.parse("BADWAVE_QUERY_CACHE")).toBe(
+        "BADWAVE_QUERY_CACHE",
       );
     });
 
-    it("should reject keys with invalid characters", () => {
+    it("should reject internal or arbitrary keys", () => {
+      expect(() => storeKeySchema.parse("music_library")).toThrow();
+      expect(() => storeKeySchema.parse("music_library_last_scan")).toThrow();
+      expect(() => storeKeySchema.parse("cachedUser")).toThrow();
+      expect(() => storeKeySchema.parse("right-sidebar.closed")).toThrow();
+      expect(() => storeKeySchema.parse("arbitrary_key")).toThrow();
       expect(() => storeKeySchema.parse("key with spaces")).toThrow();
       expect(() => storeKeySchema.parse("key/slash")).toThrow();
     });

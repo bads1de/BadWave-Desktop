@@ -58,4 +58,41 @@ describe("oauth-server", () => {
     startOAuthServer();
     expect(listenSpy).toHaveBeenCalledTimes(2);
   });
+
+  it("auth-callback.html に外部 CDN や外部 URL 参照が含まれない", () => {
+    const htmlPath = path.join(
+      __dirname,
+      "../../../electron/static/auth-callback.html",
+    );
+    const html = fs.readFileSync(htmlPath, "utf8");
+
+    expect(html).not.toContain("cdn.tailwindcss.com");
+    expect(html).not.toContain("fonts.googleapis.com");
+    expect(html).not.toMatch(/https?:\/\//i);
+  });
+
+  it("/auth/callback レスポンスに適切なセキュリティ・文字コードヘッダが付与される", () => {
+    startOAuthServer();
+    const server = listenSpy.mock.results[0].value as http.Server;
+
+    const writeHead = jest.fn();
+    const end = jest.fn();
+
+    server.emit(
+      "request",
+      { url: "/auth/callback?code=abc123" } as any,
+      { writeHead, end, headersSent: false, writableEnded: false } as any,
+    );
+
+    expect(writeHead).toHaveBeenCalledWith(
+      200,
+      expect.objectContaining({
+        "Content-Type": "text/html; charset=utf-8",
+        "Referrer-Policy": "no-referrer",
+        "Cache-Control": "no-store",
+        "Content-Security-Policy": expect.stringContaining("default-src 'none'"),
+      }),
+    );
+    expect(end).toHaveBeenCalledTimes(1);
+  });
 });

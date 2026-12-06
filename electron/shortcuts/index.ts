@@ -1,22 +1,32 @@
 import { CHANNELS } from "../channels";
-import { globalShortcut, session, BrowserWindow } from "electron";
+import { app, session, BrowserWindow } from "electron";
 import { getMainWindow, sendToMainWindow } from "../lib/window-manager";
 import { debugLog } from "../utils";
 import { applyOfflineSimulation, getIsSimulatingOffline } from "../ipc/settings";
 
 /**
- * 開発用ショートカットキーのセットアップ
+ * 開発用ショートカットキーのセットアップ（開発環境かつ対象ウィンドウフォーカス時のみ）
  */
-export function setupDevShortcuts() {
-  // Ctrl+Shift+O: オフラインモードのトグル
-  globalShortcut.register("CommandOrControl+Shift+O", () => {
-    const newState = !getIsSimulatingOffline();
+export function setupDevShortcuts(win?: BrowserWindow | null) {
+  if (app?.isPackaged) return;
 
-    // 1. ネットワークエミュレーションの設定
-    applyOfflineSimulation(newState);
+  const targetWin = win ?? getMainWindow();
+  if (!targetWin || targetWin.isDestroyed()) return;
 
-    const mainWindow = getMainWindow();
-    if (mainWindow) {
+  targetWin.webContents.on("before-input-event", (event, input) => {
+    if (input.type !== "keyDown") return;
+    if (!(input.control || input.meta) || !input.shift) return;
+
+    const key = input.key.toLowerCase();
+
+    // Ctrl+Shift+O: オフラインモードのトグル
+    if (key === "o") {
+      event.preventDefault();
+      const newState = !getIsSimulatingOffline();
+
+      // 1. ネットワークエミュレーションの設定
+      applyOfflineSimulation(newState);
+
       // 2. WebRequestによる強制ブロック (localhost以外)
       const filter = { urls: ["*://*/*"] };
       if (newState) {
@@ -36,21 +46,17 @@ export function setupDevShortcuts() {
       } else {
         session.defaultSession.webRequest.onBeforeRequest(filter, null);
       }
-    }
 
-    // レンダラーに通知を送信
-    sendToMainWindow(CHANNELS.OFFLINE_SIMULATION_CHANGED, newState);
+      // レンダラーに通知を送信
+      sendToMainWindow(CHANNELS.OFFLINE_SIMULATION_CHANGED, newState);
 
-    debugLog(
-      `[Shortcut] Offline simulation: ${newState ? "ON" : "OFF"} (Ctrl+Shift+O)`
-    );
-  });
-
-  // Ctrl+Shift+I: DevToolsを開く
-  globalShortcut.register("CommandOrControl+Shift+I", () => {
-    const mainWindow = getMainWindow();
-    if (mainWindow) {
-      mainWindow.webContents.openDevTools();
+      debugLog(
+        `[Shortcut] Offline simulation: ${newState ? "ON" : "OFF"} (Ctrl+Shift+O)`
+      );
+    } else if (key === "i") {
+      // Ctrl+Shift+I: DevToolsを開く
+      event.preventDefault();
+      targetWin.webContents.openDevTools();
     }
   });
 

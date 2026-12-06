@@ -149,10 +149,12 @@ app.on("ready", async () => {
   } else {
     debugLog("本番モードで起動しています");
   }
-  createMainWindow();
+  const mainWindow = await createMainWindow();
 
   setupTray();
-  setupDevShortcuts();
+  if (isDev) {
+    setupDevShortcuts(mainWindow);
+  }
 });
 
 // すべてのウィンドウが閉じられたときの処理
