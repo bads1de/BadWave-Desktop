@@ -1,10 +1,16 @@
 /** @type {import('next').NextConfig} */
-const path = require("path");
-
 const nextConfig = {
   // Standaloneモード: 本番用に必要なファイルのみを抽出
   // Electronアプリ内でNode.jsサーバーとして起動するために必要
   output: "standalone",
+  outputFileTracingExcludes: {
+    // next-server と全ルート両方から不要な大型・ビルド専用依存を除外する
+    "**/*": [
+      "./node_modules/sharp/**/*",
+      "./node_modules/@img/**/*",
+      "./node_modules/typescript/**/*",
+    ],
+  },
   images: {
     // ローカル/Electronでも全ての外部画像を受け付けるためワイルドカード許可
     // セキュリティ上は特定ドメイン列挙が理想だが、要件により全許可とする
@@ -25,6 +31,7 @@ const nextConfig = {
   },
   experimental: {
     forceSwcTransforms: true,
+    optimizePackageImports: ["framer-motion"],
   },
   eslint: {
     ignoreDuringBuilds: true,

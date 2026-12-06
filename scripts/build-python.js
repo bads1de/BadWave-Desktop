@@ -11,7 +11,7 @@
 const fs = require("fs");
 const path = require("path");
 const https = require("https");
-const { execSync, spawnSync } = require("child_process");
+const { spawnSync } = require("child_process");
 const { createWriteStream } = require("fs");
 
 // 設定
@@ -51,29 +51,148 @@ function downloadFile(url, dest) {
   });
 }
 
-function extractZip(zipPath, destDir) {
-  console.log(`[Extract] ${zipPath} -> ${destDir}`);
-  // PowerShell を使用して解凍
-  execSync(
-    `powershell -Command "Expand-Archive -Path '${zipPath}' -DestinationPath '${destDir}' -Force"`,
-    { stdio: "inherit" },
-  );
-}
-
-function copyDir(src, dest) {
-  if (!fs.existsSync(dest)) {
-    fs.mkdirSync(dest, { recursive: true });
-  }
-  const entries = fs.readdirSync(src, { withFileTypes: true });
-  for (const entry of entries) {
-    const srcPath = path.join(src, entry.name);
-    const destPath = path.join(dest, entry.name);
-    if (entry.isDirectory()) {
-      copyDir(srcPath, destPath);
-    } else {
-      fs.copyFileSync(srcPath, destPath);
+/**
+ * Windows 環境で Git for Windows 等の GNU tar と衝突しないよう、
+ * zip 展開に対応した Windows 標準の System32\tar.exe (bsdtar) を優先解決する
+ */
+function resolveTarExecutable(
+  platform = process.platform,
+  systemRoot = process.env.SystemRoot,
+  existsSync = fs.existsSync,
+) {
+  if (platform === "win32" && systemRoot) {
+    const systemTar = path.join(systemRoot, "System32", "tar.exe");
+    if (existsSync(systemTar)) {
+      return systemTar;
     }
   }
+  return "tar";
+}
+
+function extractZip(zipPath, destDir) {
+  console.log(`[Extract] ${zipPath} -> ${destDir}`);
+  const result = spawnSync(resolveTarExecutable(), ["-xf", zipPath, "-C", destDir], {
+    stdio: "inherit",
+  });
+  if (result.error) {
+    throw result.error;
+  }
+  if (result.status !== 0) {
+    throw new Error(`tar による展開が失敗しました (exit code: ${result.status})`);
+  }
+}
+
+function getDirSize(dir) {
+  if (!fs.existsSync(dir)) return 0;
+  let totalSize = 0;
+  const entries = fs.readdirSync(dir, { withFileTypes: true });
+  for (const entry of entries) {
+    const fullPath = path.join(dir, entry.name);
+    if (entry.isDirectory()) {
+      totalSize += getDirSize(fullPath);
+    } else {
+      totalSize += fs.statSync(fullPath).size;
+    }
+  }
+  return totalSize;
+}
+
+function countTree(dir) {
+  let files = 0;
+  let dirs = 1;
+  let bytes = 0;
+  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+    const fullPath = path.join(dir, entry.name);
+    if (entry.isDirectory()) {
+      const sub = countTree(fullPath);
+      files += sub.files;
+      dirs += sub.dirs;
+      bytes += sub.bytes;
+    } else {
+      files += 1;
+      bytes += fs.statSync(fullPath).size;
+    }
+  }
+  return { files, dirs, bytes };
+}
+
+/**
+ * 配布用 Python 環境から不要なファイルを削除してサイズを削減する
+ *
+ * 【重要】*.dist-info は絶対に削除しないこと:
+ * audio-separator が実行時に importlib.metadata.distribution("audio-separator") を
+ * 呼び出してバージョン情報を取得するため、削除するとクラッシュ・DirectML 無効化につながる。
+ */
+function cleanupPythonDist(pythonDistDir) {
+  const stats = { removedFiles: 0, removedDirs: 0, freedBytes: 0 };
+  if (!pythonDistDir || !fs.existsSync(pythonDistDir)) {
+    return stats;
+  }
+
+  const removeDirectory = (dirPath) => {
+    if (!fs.existsSync(dirPath)) return;
+    const counted = countTree(dirPath);
+    fs.rmSync(dirPath, { recursive: true, force: true });
+    stats.removedFiles += counted.files;
+    stats.removedDirs += counted.dirs;
+    stats.freedBytes += counted.bytes;
+  };
+
+  const removeFile = (filePath) => {
+    const sz = fs.statSync(filePath).size;
+    fs.unlinkSync(filePath);
+    stats.removedFiles += 1;
+    stats.freedBytes += sz;
+  };
+
+  const sitePackagesDir = path.join(pythonDistDir, "Lib", "site-packages");
+
+  // 1. 配布時に不要な CLI スクリプト群 (Scripts/) と開発向けパッケージ (pip, torch/include) を削除
+  removeDirectory(path.join(pythonDistDir, "Scripts"));
+  removeDirectory(path.join(sitePackagesDir, "pip"));
+  removeDirectory(path.join(sitePackagesDir, "torch", "include"));
+
+  // 2. pythonDistDir 全体から __pycache__ と *.lib / *.pyc / *.pyo を削除し、
+  //    Lib/site-packages 配下では完全一致 "tests" / "test" ディレクトリを削除する
+  //    （※ testing / _testutils / *.dist-info は保護する）
+  const walkAndClean = (currentDir, insideSitePackages) => {
+    if (!fs.existsSync(currentDir)) return;
+    for (const entry of fs.readdirSync(currentDir, { withFileTypes: true })) {
+      const fullPath = path.join(currentDir, entry.name);
+      if (entry.isDirectory()) {
+        // *.dist-info はメタデータ参照のため絶対保護
+        if (entry.name.endsWith(".dist-info")) {
+          continue;
+        }
+        const isSitePackagesChild =
+          insideSitePackages || path.resolve(currentDir) === path.resolve(sitePackagesDir);
+
+        if (entry.name === "__pycache__") {
+          removeDirectory(fullPath);
+          continue;
+        }
+        if (
+          isSitePackagesChild &&
+          (entry.name === "tests" || entry.name === "test")
+        ) {
+          removeDirectory(fullPath);
+          continue;
+        }
+        walkAndClean(fullPath, isSitePackagesChild);
+      } else {
+        if (
+          entry.name.endsWith(".lib") ||
+          entry.name.endsWith(".pyc") ||
+          entry.name.endsWith(".pyo")
+        ) {
+          removeFile(fullPath);
+        }
+      }
+    }
+  };
+
+  walkAndClean(pythonDistDir, false);
+  return stats;
 }
 
 async function main() {
@@ -123,10 +242,20 @@ async function main() {
   await downloadFile(GET_PIP_URL, getPipPath);
 
   const pythonExe = path.join(PYTHON_DIST_DIR, "python.exe");
-  spawnSync(pythonExe, [getPipPath, "--no-warn-script-location"], {
-    stdio: "inherit",
-    cwd: PYTHON_DIST_DIR,
-  });
+  const getPipRes = spawnSync(
+    pythonExe,
+    [getPipPath, "--no-warn-script-location"],
+    {
+      stdio: "inherit",
+      cwd: PYTHON_DIST_DIR,
+    },
+  );
+  if (getPipRes.error) {
+    throw getPipRes.error;
+  }
+  if (getPipRes.status !== 0) {
+    throw new Error(`get-pip.py の実行に失敗しました (exit code: ${getPipRes.status})`);
+  }
 
   // get-pip.py を削除
   fs.unlinkSync(getPipPath);
@@ -136,7 +265,7 @@ async function main() {
   const requirementsPath = path.join(PYTHON_DIR, "requirements.txt");
   const pipExe = path.join(PYTHON_DIST_DIR, "Scripts", "pip.exe");
 
-  spawnSync(
+  const pipInstallRes = spawnSync(
     pipExe,
     [
       "install",
@@ -151,6 +280,12 @@ async function main() {
       cwd: PYTHON_DIST_DIR,
     },
   );
+  if (pipInstallRes.error) {
+    throw pipInstallRes.error;
+  }
+  if (pipInstallRes.status !== 0) {
+    throw new Error(`pip install に失敗しました (exit code: ${pipInstallRes.status})`);
+  }
 
   // 7. Python スクリプトをコピー
   console.log("\n[Step 6] Python スクリプトをコピー中...");
@@ -166,38 +301,40 @@ async function main() {
 
   // 8. 不要なファイルを削除してサイズ削減
   console.log("\n[Step 7] 不要なファイルを削除中...");
-  const sitePackages = path.join(PYTHON_DIST_DIR, "Lib", "site-packages");
-  const cleanupPatterns = [
-    "**/__pycache__",
-    "**/*.pyc",
-    "**/*.pyo",
-    "**/tests",
-    "**/test",
-    "**/*.dist-info",
-  ];
-  // 簡易的なクリーンアップ (完全なクリーンアップはサイズとビルド時間のトレードオフ)
+  const cleanStats = cleanupPythonDist(PYTHON_DIST_DIR);
+  console.log(
+    `  - 削除: ${cleanStats.removedFiles} files / ${cleanStats.removedDirs} dirs (${(cleanStats.freedBytes / 1024 / 1024).toFixed(1)} MB 削減)`,
+  );
 
   console.log("\n=== ビルド完了 ===");
   console.log(`出力: ${PYTHON_DIST_DIR}`);
 
-  // サイズを計算
-  let totalSize = 0;
-  function getSize(dir) {
-    const entries = fs.readdirSync(dir, { withFileTypes: true });
-    for (const entry of entries) {
-      const fullPath = path.join(dir, entry.name);
-      if (entry.isDirectory()) {
-        getSize(fullPath);
-      } else {
-        totalSize += fs.statSync(fullPath).size;
-      }
-    }
-  }
-  getSize(PYTHON_DIST_DIR);
+  const totalSize = getDirSize(PYTHON_DIST_DIR);
   console.log(`サイズ: ${(totalSize / 1024 / 1024).toFixed(1)} MB`);
 }
 
-main().catch((err) => {
-  console.error("ビルドエラー:", err);
-  process.exit(1);
-});
+function runCleanupOnly() {
+  if (!fs.existsSync(PYTHON_DIST_DIR)) {
+    throw new Error(`python-dist が見つかりません: ${PYTHON_DIST_DIR}`);
+  }
+  const beforeSize = getDirSize(PYTHON_DIST_DIR);
+  console.log(`クリーンアップ前: ${(beforeSize / 1024 / 1024).toFixed(2)} MB`);
+  const stats = cleanupPythonDist(PYTHON_DIST_DIR);
+  const afterSize = getDirSize(PYTHON_DIST_DIR);
+  console.log(
+    `削除: ${stats.removedFiles} files / ${stats.removedDirs} dirs (${(stats.freedBytes / 1024 / 1024).toFixed(2)} MB)`,
+  );
+  console.log(`クリーンアップ後: ${(afterSize / 1024 / 1024).toFixed(2)} MB`);
+}
+
+if (require.main === module) {
+  const runner = process.argv.includes("--cleanup-only") ? runCleanupOnly : main;
+  Promise.resolve()
+    .then(() => runner())
+    .catch((err) => {
+      console.error("ビルドエラー:", err);
+      process.exit(1);
+    });
+}
+
+module.exports = { cleanupPythonDist, main, resolveTarExecutable };
