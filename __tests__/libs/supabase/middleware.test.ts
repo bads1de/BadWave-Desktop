@@ -53,13 +53,26 @@ describe("libs/supabase/middleware", () => {
     process.env = OLD_ENV;
   });
 
-  it("should update session and return response", async () => {
-    const response = await updateSession(mockRequest as unknown as NextRequest);
-    
-    expect(createServerClient).toHaveBeenCalled();
-    expect(mockSupabase.auth.getUser).toHaveBeenCalled();
-    // 2回目に作成されたレスポンスが返されるはず
+  it("should update session and return response and user", async () => {
+    const fakeUser = { id: "user-123" };
+    mockSupabase.auth.getUser.mockResolvedValue({ data: { user: fakeUser } });
+
+    const result = await updateSession(mockRequest as unknown as NextRequest);
+
+    expect(createServerClient).toHaveBeenCalledTimes(1);
+    expect(mockSupabase.auth.getUser).toHaveBeenCalledTimes(1);
     expect(NextResponse.next).toHaveBeenCalled();
+    expect(result).toHaveProperty("response");
+    expect(result.user).toEqual(fakeUser);
+  });
+
+  it("should return user: null without throwing when getUser fails", async () => {
+    mockSupabase.auth.getUser.mockRejectedValue(new Error("Network offline"));
+
+    const result = await updateSession(mockRequest as unknown as NextRequest);
+
+    expect(result).toHaveProperty("response");
+    expect(result.user).toBeNull();
   });
 
   it("should handle cookie operations in middleware", async () => {

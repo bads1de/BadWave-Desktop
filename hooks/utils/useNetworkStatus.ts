@@ -1,8 +1,16 @@
 "use client";
 
-import { useState, useEffect, useSyncExternalStore } from "react";
+import { useSyncExternalStore } from "react";
 import { onlineManager } from "@tanstack/react-query";
-import { electronAPI } from "@/libs/electron/index";
+import {
+  subscribeNetworkMeta,
+  getIsInitializedSnapshot,
+  getWasOfflineSnapshot,
+  ensureNetworkStatusInitialized,
+  __resetNetworkStatusForTest,
+} from "@/libs/queryOnlineManager";
+
+export { __resetNetworkStatusForTest };
 
 export interface NetworkStatus {
   /** 現在オンラインかどうか (onlineManager と同期) */
@@ -34,47 +42,36 @@ function getServerSnapshot(): boolean {
   return true; // SSR時はオンラインとみなす
 }
 
+function getFalseSnapshot(): boolean {
+  return false;
+}
+
 /**
  * ネットワーク接続状態を監視するカスタムフック
  *
  * TanStack Query の onlineManager と同期されています。
- * UI コンポーネントでオフラインインジケーターを表示する場合などに使用します。
+ * 初期化とオフライン履歴はモジュールシングルトンで共有し、重複 IPC を防ぎます。
  */
 export function useNetworkStatus(): NetworkStatus {
-  // onlineManager の状態を useSyncExternalStore で購読
+  ensureNetworkStatusInitialized();
+
   const isOnline = useSyncExternalStore(
     subscribeToOnlineManager,
     getOnlineSnapshot,
     getServerSnapshot
   );
 
-  const [wasOffline, setWasOffline] = useState<boolean>(false);
-  const [isInitialized, setIsInitialized] = useState<boolean>(false);
+  const isInitialized = useSyncExternalStore(
+    subscribeNetworkMeta,
+    getIsInitializedSnapshot,
+    getFalseSnapshot
+  );
 
-  // オフライン履歴を追跡
-  useEffect(() => {
-    if (!isOnline) {
-      setWasOffline(true);
-    }
-  }, [isOnline]);
-
-  // 初期化状態を管理
-  useEffect(() => {
-    if (electronAPI.isElectron()) {
-      // Electron の場合: シミュレーション状態を取得してから初期化完了
-      electronAPI.dev
-        .getOfflineSimulationStatus()
-        .then(() => {
-          setIsInitialized(true);
-        })
-        .catch(() => {
-          setIsInitialized(true);
-        });
-    } else {
-      // Electron 以外: 即座に初期化完了
-      setIsInitialized(true);
-    }
-  }, []);
+  const wasOffline = useSyncExternalStore(
+    subscribeNetworkMeta,
+    getWasOfflineSnapshot,
+    getFalseSnapshot
+  );
 
   return {
     isOnline,

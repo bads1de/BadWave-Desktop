@@ -52,4 +52,36 @@ describe("TanStackProvider", () => {
       expect(setupOnlineManager).toHaveBeenCalled();
     });
   });
+
+  it("再マウント（StrictMode相当）時に setupMutationResume が再登録される", async () => {
+    const {
+      setupMutationResume,
+    } = require("@/libs/queryOnlineManager");
+    const mockUnsubscribe = jest.fn();
+    setupMutationResume.mockReturnValue(mockUnsubscribe);
+    setupMutationResume.mockClear();
+
+    const { unmount } = render(
+      <TanStackProvider>
+        <div>First</div>
+      </TanStackProvider>
+    );
+
+    await waitFor(() => {
+      expect(setupMutationResume).toHaveBeenCalledTimes(1);
+    });
+
+    unmount();
+    expect(mockUnsubscribe).toHaveBeenCalledTimes(1);
+
+    render(
+      <TanStackProvider>
+        <div>Second</div>
+      </TanStackProvider>
+    );
+
+    await waitFor(() => {
+      expect(setupMutationResume).toHaveBeenCalledTimes(2);
+    });
+  });
 });

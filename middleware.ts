@@ -1,28 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
 import { PROTECTED_ROUTES } from "./constants";
 import { updateSession } from "./libs/supabase/middleware";
-import { createServerClient } from "@supabase/ssr";
 
 export async function middleware(request: NextRequest) {
-  // セッションの更新
-  const response = await updateSession(request);
-
-  // Supabaseクライアントを再度作成してユーザー情報を取得
-  const supabase = createServerClient(
-    process.env.NEXT_PUBLIC_SUPABASE_URL!,
-    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
-    {
-      cookies: {
-        getAll() {
-          return request.cookies.getAll();
-        },
-      },
-    }
-  );
-
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  // セッションの更新とユーザー取得を 1 回で完結させる
+  const { response, user } = await updateSession(request);
 
   // 保護されたルートのパターンをチェック
   const isProtectedRoute = PROTECTED_ROUTES.some((route) =>

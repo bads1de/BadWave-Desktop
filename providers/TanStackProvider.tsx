@@ -64,11 +64,12 @@ const TanStackProvider = ({ children }: Props) => {
 
   // onlineManager と focusManager のセットアップ
   useEffect(() => {
-    if (isManagersSetup) return;
-    isManagersSetup = true;
+    if (!isManagersSetup) {
+      isManagersSetup = true;
+      setupOnlineManager();
+      setupFocusManager();
+    }
 
-    setupOnlineManager();
-    setupFocusManager();
     const unsubscribe = setupMutationResume(queryClient);
 
     return () => {

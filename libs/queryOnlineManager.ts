@@ -4,6 +4,78 @@ import { onlineManager, focusManager } from "@tanstack/react-query";
 import { CHANNELS } from "@/electron/channels";
 import { electronAPI } from "@/libs/electron/index";
 
+let isNetworkStatusInitialized = false;
+let initStatusPromise: Promise<void> | null = null;
+let wasOfflineFlag = false;
+let unsubscribeOnlineTracking: (() => void) | null = null;
+const metaListeners = new Set<() => void>();
+
+function notifyMetaListeners(): void {
+  metaListeners.forEach((listener) => listener());
+}
+
+export function subscribeNetworkMeta(listener: () => void): () => void {
+  metaListeners.add(listener);
+  return () => {
+    metaListeners.delete(listener);
+  };
+}
+
+export function getIsInitializedSnapshot(): boolean {
+  return isNetworkStatusInitialized;
+}
+
+export function getWasOfflineSnapshot(): boolean {
+  return wasOfflineFlag;
+}
+
+export function markNetworkStatusInitialized(): void {
+  if (!isNetworkStatusInitialized) {
+    isNetworkStatusInitialized = true;
+    notifyMetaListeners();
+  }
+}
+
+export function ensureNetworkStatusInitialized(): void {
+  if (typeof window === "undefined") return;
+
+  if (!unsubscribeOnlineTracking) {
+    if (!onlineManager.isOnline() && !wasOfflineFlag) {
+      wasOfflineFlag = true;
+    }
+    unsubscribeOnlineTracking = onlineManager.subscribe((isOnline) => {
+      if (!isOnline && !wasOfflineFlag) {
+        wasOfflineFlag = true;
+        notifyMetaListeners();
+      }
+    });
+  }
+
+  if (isNetworkStatusInitialized || initStatusPromise) return;
+
+  if (electronAPI.isElectron()) {
+    initStatusPromise = electronAPI.dev
+      .getOfflineSimulationStatus()
+      .then(() => {
+        markNetworkStatusInitialized();
+      })
+      .catch(() => {
+        markNetworkStatusInitialized();
+      });
+  } else {
+    isNetworkStatusInitialized = true;
+  }
+}
+
+export function __resetNetworkStatusForTest(): void {
+  isNetworkStatusInitialized = false;
+  initStatusPromise = null;
+  wasOfflineFlag = false;
+  metaListeners.clear();
+  unsubscribeOnlineTracking?.();
+  unsubscribeOnlineTracking = null;
+}
+
 /**
  * TanStack Query の onlineManager を設定
  *
@@ -41,9 +113,15 @@ export function setupOnlineManager(): void {
 
     if (electronAPI.isElectron()) {
       // 初期状態を取得
-      electronAPI.dev.getOfflineSimulationStatus().then(({ isOffline }) => {
-        setOnline(!isOffline && navigator.onLine);
-      });
+      electronAPI.dev
+        .getOfflineSimulationStatus()
+        .then(({ isOffline }) => {
+          setOnline(!isOffline && navigator.onLine);
+          markNetworkStatusInitialized();
+        })
+        .catch(() => {
+          markNetworkStatusInitialized();
+        });
 
       // IPC イベントをリッスン
       unsubscribeIpc = window.electron?.ipc?.on(
@@ -103,13 +181,16 @@ export function setupMutationResume(
   queryClient: import("@tanstack/react-query").QueryClient
 ): () => void {
   const unsubscribe = onlineManager.subscribe((isOnline) => {
-    if (isOnline) {
-      // オンライン復帰時に paused mutations を再開
-      queryClient.resumePausedMutations().then(() => {
-        // mutations 完了後にクエリを再検証
-        queryClient.invalidateQueries();
-      });
-    }
+    if (!isOnline) return;
+
+    const hasPausedMutations = queryClient
+      .getMutationCache()
+      .getAll()
+      .some((mutation) => mutation.state.isPaused);
+    if (!hasPausedMutations) return;
+
+    // オンライン復帰時に paused mutations を再開
+    void queryClient.resumePausedMutations();
   });
 
   return unsubscribe;

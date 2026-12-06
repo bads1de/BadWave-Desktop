@@ -1,9 +1,14 @@
-import { useNetworkStatus } from "@/hooks/utils/useNetworkStatus";
+import {
+  useNetworkStatus,
+  __resetNetworkStatusForTest,
+} from "@/hooks/utils/useNetworkStatus";
 import { renderHook, act, waitFor } from "@testing-library/react";
 import { onlineManager } from "@tanstack/react-query";
 
 describe("useNetworkStatus (Refactored with onlineManager)", () => {
   beforeEach(() => {
+    jest.clearAllMocks();
+    __resetNetworkStatusForTest();
     // 初期状態をオンラインに設定
     onlineManager.setOnline(true);
   });
@@ -56,5 +61,24 @@ describe("useNetworkStatus (Refactored with onlineManager)", () => {
     });
     expect(result.current.isOnline).toBe(true);
     expect(result.current.wasOffline).toBe(true);
+  });
+
+  it("複数インスタンスから同時に呼ばれても getOfflineSimulationStatus IPC は 1 回しか呼ばれない", async () => {
+    const spy = jest.spyOn(
+      window.electron.dev,
+      "getOfflineSimulationStatus"
+    );
+
+    const hooks = Array.from({ length: 5 }, () =>
+      renderHook(() => useNetworkStatus())
+    );
+
+    await waitFor(() => {
+      hooks.forEach(({ result }) => {
+        expect(result.current.isInitialized).toBe(true);
+      });
+    });
+
+    expect(spy).toHaveBeenCalledTimes(1);
   });
 });
