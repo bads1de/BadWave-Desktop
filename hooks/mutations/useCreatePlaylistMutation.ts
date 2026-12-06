@@ -18,9 +18,6 @@ interface CreatePlaylistParams {
   title: string;
 }
 
-/** プレイリスト一覧のクエリキー */
-const PLAYLISTS_QUERY_KEY = [CACHED_QUERIES.playlists] as const;
-
 interface PlaylistModalHook {
   onClose: () => void;
 }
@@ -36,6 +33,11 @@ const useCreatePlaylistMutation = (playlistModal: PlaylistModalHook) => {
   const queryClient = useQueryClient();
   const router = useRouter();
   const { userDetails: user } = useUser();
+  const userPlaylistsQueryKey = [
+    CACHED_QUERIES.playlists,
+    "user",
+    user?.id,
+  ] as const;
 
   return useMutation({
     mutationFn: async ({ title }: CreatePlaylistParams) => {
@@ -59,25 +61,27 @@ const useCreatePlaylistMutation = (playlistModal: PlaylistModalHook) => {
 
       return { title };
     },
-    onMutate: ({ title }) =>
-      applyOptimisticUpdate<Playlist[]>(
+    onMutate: ({ title }) => {
+      if (!user?.id) return undefined;
+      return applyOptimisticUpdate<Playlist[]>(
         queryClient,
-        PLAYLISTS_QUERY_KEY,
+        userPlaylistsQueryKey,
         (old) => [
           ...(old || []),
           {
             id: `temp_${Date.now()}`,
             title,
             is_public: false,
-            user_id: user?.id ?? "",
-            user_name: user?.full_name,
+            user_id: user.id,
+            user_name: user.full_name,
             created_at: new Date().toISOString(),
           } as Playlist,
         ]
-      ),
+      );
+    },
     onSuccess: () => {
       // キャッシュを無効化
-      queryClient.invalidateQueries({ queryKey: PLAYLISTS_QUERY_KEY });
+      queryClient.invalidateQueries({ queryKey: userPlaylistsQueryKey });
 
       // UIを更新
       router.refresh();
@@ -87,7 +91,9 @@ const useCreatePlaylistMutation = (playlistModal: PlaylistModalHook) => {
       playlistModal.onClose();
     },
     onError: (_error, _variables, context) => {
-      rollbackOptimisticUpdate(queryClient, PLAYLISTS_QUERY_KEY, context);
+      if (user?.id) {
+        rollbackOptimisticUpdate(queryClient, userPlaylistsQueryKey, context);
+      }
     },
   });
 };

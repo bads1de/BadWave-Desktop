@@ -158,4 +158,83 @@ describe("useBulkDownload", () => {
     expect(mockDeleteSong).toHaveBeenCalledTimes(2);
     expect(result.current.isAllDownloaded).toBe(false);
   });
+
+  it("downloadAll の途中で cancel() を呼ぶと後続のダウンロードが中断される", async () => {
+    let resolveFirst!: (val: { success: boolean; localPath: string }) => void;
+    mockDownloadSong.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          resolveFirst = resolve;
+        })
+    );
+
+    const { result } = renderHook(() => useBulkDownload(mockSongs), {
+      wrapper: createWrapper(),
+    });
+
+    let downloadPromise!: Promise<unknown>;
+    act(() => {
+      downloadPromise = result.current.downloadAll();
+    });
+
+    await waitFor(() => {
+      expect(mockDownloadSong).toHaveBeenCalledTimes(1);
+    });
+
+    act(() => {
+      result.current.cancel();
+      resolveFirst({ success: true, localPath: "/path/1.mp3" });
+    });
+
+    await act(async () => {
+      await downloadPromise;
+    });
+
+    expect(mockDownloadSong).toHaveBeenCalledTimes(1);
+    expect(result.current.isDownloading).toBe(false);
+  });
+
+  it("deleteAll の途中で cancel() を呼ぶと後続の削除が中断される", async () => {
+    mockCheckStatus.mockResolvedValue({
+      isDownloaded: true,
+      localPath: "/path/song.mp3",
+    });
+
+    let resolveFirst!: (val: { success: boolean }) => void;
+    mockDeleteSong.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          resolveFirst = resolve;
+        })
+    );
+
+    const { result } = renderHook(() => useBulkDownload(mockSongs), {
+      wrapper: createWrapper(),
+    });
+
+    await waitFor(() => {
+      expect(result.current.isAllDownloaded).toBe(true);
+    });
+
+    let deletePromise!: Promise<unknown>;
+    act(() => {
+      deletePromise = result.current.deleteAll();
+    });
+
+    await waitFor(() => {
+      expect(mockDeleteSong).toHaveBeenCalledTimes(1);
+    });
+
+    act(() => {
+      result.current.cancel();
+      resolveFirst({ success: true });
+    });
+
+    await act(async () => {
+      await deletePromise;
+    });
+
+    expect(mockDeleteSong).toHaveBeenCalledTimes(1);
+    expect(result.current.isDeleting).toBe(false);
+  });
 });

@@ -1,4 +1,4 @@
-import { useState, useCallback, useEffect } from "react";
+import { useState, useCallback, useEffect, useRef } from "react";
 import { Song } from "@/types";
 import { electronAPI } from "@/libs/electron/index";
 
@@ -31,6 +31,17 @@ const useBulkDownload = (songs: Song[] = []) => {
     isAllDownloaded: false,
     downloadedSongsCount: 0,
   });
+
+  const cancelledRef = useRef(false);
+  const isMountedRef = useRef(true);
+
+  useEffect(() => {
+    isMountedRef.current = true;
+    return () => {
+      isMountedRef.current = false;
+      cancelledRef.current = true;
+    };
+  }, []);
 
   /**
    * 曲のダウンロード状態を確認
@@ -122,6 +133,8 @@ const useBulkDownload = (songs: Song[] = []) => {
   const downloadAll = useCallback(async () => {
     if (!electronAPI.isElectron() || songs.length === 0) return;
 
+    cancelledRef.current = false;
+
     setState((prev) => ({
       ...prev,
       isDownloading: true,
@@ -136,19 +149,27 @@ const useBulkDownload = (songs: Song[] = []) => {
     let downloadedCount = 0;
 
     for (let i = 0; i < songs.length; i++) {
+      if (cancelledRef.current) break;
+
       const song = songs[i];
 
-      setState((prev) => ({
-        ...prev,
-        currentSong: song.title,
-        progress: Math.round((i / songs.length) * 100),
-      }));
+      if (isMountedRef.current) {
+        setState((prev) => ({
+          ...prev,
+          currentSong: song.title,
+          progress: Math.round((i / songs.length) * 100),
+        }));
+      }
 
       // 既にダウンロード済みかチェック
       const status = await checkDownloadStatus(String(song.id));
+      if (cancelledRef.current) break;
+
       if (status.isDownloaded) {
         downloadedCount++;
-        setState((prev) => ({ ...prev, downloadedCount }));
+        if (isMountedRef.current) {
+          setState((prev) => ({ ...prev, downloadedCount }));
+        }
         continue;
       }
 
@@ -160,20 +181,29 @@ const useBulkDownload = (songs: Song[] = []) => {
         errors.push(song.title);
       }
 
-      setState((prev) => ({
-        ...prev,
-        downloadedCount,
-        progress: Math.round(((i + 1) / songs.length) * 100),
-      }));
+      if (cancelledRef.current) break;
+
+      if (isMountedRef.current) {
+        setState((prev) => ({
+          ...prev,
+          downloadedCount,
+          progress: Math.round(((i + 1) / songs.length) * 100),
+        }));
+      }
     }
 
+    if (!isMountedRef.current) {
+      return { downloadedCount, errors };
+    }
+
+    const wasCancelled = cancelledRef.current;
     setState((prev) => ({
       ...prev,
       isDownloading: false,
-      progress: 100,
+      progress: wasCancelled ? prev.progress : 100,
       currentSong: null,
       errors,
-      isAllDownloaded: downloadedCount === songs.length,
+      isAllDownloaded: downloadedCount === songs.length && songs.length > 0,
       downloadedSongsCount: downloadedCount,
     }));
 
@@ -185,6 +215,8 @@ const useBulkDownload = (songs: Song[] = []) => {
    */
   const deleteAll = useCallback(async () => {
     if (!electronAPI.isElectron() || songs.length === 0) return;
+
+    cancelledRef.current = false;
 
     setState((prev) => ({
       ...prev,
@@ -198,16 +230,22 @@ const useBulkDownload = (songs: Song[] = []) => {
     let deletedCount = 0;
 
     for (let i = 0; i < songs.length; i++) {
+      if (cancelledRef.current) break;
+
       const song = songs[i];
 
-      setState((prev) => ({
-        ...prev,
-        currentSong: song.title,
-        progress: Math.round((i / songs.length) * 100),
-      }));
+      if (isMountedRef.current) {
+        setState((prev) => ({
+          ...prev,
+          currentSong: song.title,
+          progress: Math.round((i / songs.length) * 100),
+        }));
+      }
 
       // ダウンロード済みかチェック
       const status = await checkDownloadStatus(String(song.id));
+      if (cancelledRef.current) break;
+
       if (!status.isDownloaded) {
         continue;
       }
@@ -220,20 +258,31 @@ const useBulkDownload = (songs: Song[] = []) => {
         errors.push(song.title);
       }
 
-      setState((prev) => ({
-        ...prev,
-        progress: Math.round(((i + 1) / songs.length) * 100),
-      }));
+      if (cancelledRef.current) break;
+
+      if (isMountedRef.current) {
+        setState((prev) => ({
+          ...prev,
+          progress: Math.round(((i + 1) / songs.length) * 100),
+        }));
+      }
     }
 
+    if (!isMountedRef.current) {
+      return { deletedCount, errors };
+    }
+
+    const wasCancelled = cancelledRef.current;
     setState((prev) => ({
       ...prev,
       isDeleting: false,
-      progress: 100,
+      progress: wasCancelled ? prev.progress : 100,
       currentSong: null,
       errors,
       isAllDownloaded: false,
-      downloadedSongsCount: 0,
+      downloadedSongsCount: wasCancelled
+        ? Math.max(0, prev.downloadedSongsCount - deletedCount)
+        : 0,
     }));
 
     return { deletedCount, errors };
@@ -243,6 +292,7 @@ const useBulkDownload = (songs: Song[] = []) => {
    * キャンセル
    */
   const cancel = useCallback(() => {
+    cancelledRef.current = true;
     setState((prev) => ({
       ...prev,
       isDownloading: false,

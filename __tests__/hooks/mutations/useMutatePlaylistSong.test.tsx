@@ -127,6 +127,52 @@ describe("useMutatePlaylistSong", () => {
       expect(toast.success).toHaveBeenCalledWith("プレイリストから曲が削除されました！");
       expect(mockRefresh).toHaveBeenCalled();
     });
+
+    it("成功時に該当 songId の playlistSongStatus キャッシュを無効化する", async () => {
+      const mockDelete = jest.fn().mockReturnThis();
+      const mockEq1 = jest.fn().mockReturnThis();
+      const mockEq2 = jest.fn().mockReturnThis();
+      const mockEq3 = jest.fn().mockResolvedValue({ error: null });
+
+      mockFrom.mockReturnValue({ delete: mockDelete });
+      mockDelete.mockReturnValue({ eq: mockEq1 });
+      mockEq1.mockReturnValue({ eq: mockEq2 });
+      mockEq2.mockReturnValue({ eq: mockEq3 });
+
+      const { wrapper, queryClient } = createWrapper();
+      const invalidateSpy = jest.spyOn(queryClient, "invalidateQueries");
+      const { result } = renderHook(() => useMutatePlaylistSong(), { wrapper });
+
+      await act(async () => {
+        await result.current.deletePlaylistSong.mutateAsync({ songId, playlistId });
+      });
+
+      expect(invalidateSpy).toHaveBeenCalledWith({
+        queryKey: [CACHED_QUERIES.playlistSongStatus, songId],
+      });
+    });
+  });
+
+  describe("addPlaylistSong キャッシュ無効化範囲", () => {
+    it("成功時に該当 songId のみに限定して playlistSongStatus を無効化する", async () => {
+      const mockInsert = jest.fn().mockResolvedValue({ error: null });
+      mockFrom.mockReturnValue({ insert: mockInsert });
+
+      const { wrapper, queryClient } = createWrapper();
+      const invalidateSpy = jest.spyOn(queryClient, "invalidateQueries");
+      const { result } = renderHook(() => useMutatePlaylistSong(), { wrapper });
+
+      await act(async () => {
+        await result.current.addPlaylistSong.mutateAsync({ songId, playlistId });
+      });
+
+      expect(invalidateSpy).toHaveBeenCalledWith({
+        queryKey: [CACHED_QUERIES.playlistSongStatus, songId],
+      });
+      expect(invalidateSpy).not.toHaveBeenCalledWith({
+        queryKey: [CACHED_QUERIES.playlistSongStatus],
+      });
+    });
   });
 
   describe("楽観的更新", () => {

@@ -88,9 +88,16 @@ const useMutatePlaylistSong = () => {
         playlistSongsKey(playlistId),
         (old) => (old || []).filter((s: Song) => s.id !== songId),
       ),
-    onSuccess: (_data, { playlistId }) => {
+    onSuccess: (_data, { songId, playlistId }) => {
       queryClient.invalidateQueries({ queryKey: playlistSongsKey(playlistId) });
-      queryClient.invalidateQueries({ queryKey: PLAYLISTS_QUERY_KEY });
+      queryClient.invalidateQueries({
+        queryKey: user?.id
+          ? [CACHED_QUERIES.playlists, "user", user.id]
+          : PLAYLISTS_QUERY_KEY,
+      });
+      queryClient.invalidateQueries({
+        queryKey: [CACHED_QUERIES.playlistSongStatus, songId],
+      });
       toast.success("プレイリストから曲が削除されました！");
       router.refresh();
     },
@@ -179,11 +186,15 @@ const useMutatePlaylistSong = () => {
           { id: songId, playlist_id: playlistId } as unknown as Song,
         ],
       ),
-    onSuccess: (_data, { playlistId }) => {
+    onSuccess: (_data, { songId, playlistId }) => {
       queryClient.invalidateQueries({ queryKey: playlistSongsKey(playlistId) });
-      queryClient.invalidateQueries({ queryKey: PLAYLISTS_QUERY_KEY });
       queryClient.invalidateQueries({
-        queryKey: [CACHED_QUERIES.playlistSongStatus],
+        queryKey: user?.id
+          ? [CACHED_QUERIES.playlists, "user", user.id]
+          : PLAYLISTS_QUERY_KEY,
+      });
+      queryClient.invalidateQueries({
+        queryKey: [CACHED_QUERIES.playlistSongStatus, songId],
       });
       toast.success("プレイリストに曲が追加されました！");
     },
