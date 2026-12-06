@@ -23,6 +23,7 @@ import AudioSettingsButton from "./AudioSettingsButton";
 import { useDiscordRpc } from "@/hooks/utils/useDiscordRpc";
 import { useMiniPlayerSync } from "@/hooks/utils/useMiniPlayerSync";
 import { useMediaControl } from "@/hooks/utils/useMediaControl";
+import LyricsModal from "../modals/LyricsModal/LyricsModal";
 
 interface PlayerContentProps {
   song: Song;
@@ -71,8 +72,8 @@ const PlayerContent: React.FC<PlayerContentProps> = React.memo(
     // ミニプレイヤーに曲情報を同期
     useMiniPlayerSync({ song, isPlaying });
 
-    const { toggleLyrics } = useLyricsStore();
-    const { openModal } = useLyricsModalStore();
+    const toggleLyrics = useLyricsStore((s) => s.toggleLyrics);
+    const openModal = useLyricsModalStore((s) => s.openModal);
 
     // メタデータコントロール（ミニプレイヤー含む）のイベントを受け取る
     useMediaControl({
@@ -224,6 +225,20 @@ const PlayerContent: React.FC<PlayerContentProps> = React.memo(
             </div>
           </div>
         </div>
+
+        {/* 全画面歌詞モーダル（useAudioPlayer を単一インスタンスに保つため PlayerContent 配下へ配置） */}
+        <LyricsModal
+          song={song}
+          isPlaying={isPlaying}
+          currentTime={currentTime}
+          duration={duration}
+          formattedCurrentTime={formattedCurrentTime}
+          formattedDuration={formattedDuration}
+          handlePlay={handlePlay}
+          handleSeek={handleSeek}
+          onPlayNext={onPlayNext}
+          onPlayPrevious={onPlayPrevious}
+        />
 
         <style jsx>{`
           @keyframes spin {

@@ -6,7 +6,6 @@ import usePlayer from "@/hooks/player/usePlayer";
 import useGetPlaylists from "@/hooks/data/useGetPlaylists";
 import React, { memo, useMemo } from "react";
 import PlayerContent from "./PlayerContent";
-import LyricsModal from "../modals/LyricsModal/LyricsModal";
 import { isLocalSongId } from "@/libs/songUtils";
 
 const Player = () => {
@@ -54,9 +53,6 @@ const Player = () => {
           <PlayerContent song={finalSong} playlists={playlists} />
         </div>
       </div>
-
-      {/* 全画面歌詞モーダル */}
-      <LyricsModal song={finalSong} />
     </>
   );
 };

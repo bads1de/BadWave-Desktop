@@ -6,33 +6,41 @@ import { IoMdClose } from "react-icons/io";
 import { HiOutlineQueueList } from "react-icons/hi2";
 import { Song } from "@/types";
 import useLyricsModalStore from "@/hooks/stores/useLyricsModalStore";
-import useAudioPlayer from "@/hooks/audio/useAudioPlayer";
 import SyncedLyrics from "@/components/lyrics/SyncedLyrics";
 import LyricsModalArtwork from "./LyricsModalArtwork";
 import LyricsModalControls from "./LyricsModalControls";
-import { isLocalSong, getPlayablePath } from "@/libs/songUtils";
+import { isLocalSong } from "@/libs/songUtils";
 
-interface LyricsModalProps {
+export interface LyricsModalPlaybackProps {
+  isPlaying: boolean;
+  currentTime: number;
+  duration: number;
+  formattedCurrentTime: string;
+  formattedDuration: string;
+  handlePlay: () => void;
+  handleSeek: (time: number) => void;
+  onPlayNext: () => void;
+  onPlayPrevious: () => void;
+}
+
+interface LyricsModalProps extends LyricsModalPlaybackProps {
   song: Song;
 }
 
-const LyricsModal: React.FC<LyricsModalProps> = ({ song }) => {
-  const { isOpen, closeModal } = useLyricsModalStore();
-
-  // ローカル曲の場合はローカルパスを使用
-  const playablePath = getPlayablePath(song);
-
-  const {
-    formattedCurrentTime,
-    formattedDuration,
-    currentTime,
-    duration,
-    isPlaying,
-    handlePlay,
-    handleSeek,
-    onPlayNext,
-    onPlayPrevious,
-  } = useAudioPlayer(playablePath, song);
+const LyricsModal: React.FC<LyricsModalProps> = ({
+  song,
+  isPlaying,
+  currentTime,
+  duration,
+  formattedCurrentTime,
+  formattedDuration,
+  handlePlay,
+  handleSeek,
+  onPlayNext,
+  onPlayPrevious,
+}) => {
+  const isOpen = useLyricsModalStore((s) => s.isOpen);
+  const closeModal = useLyricsModalStore((s) => s.closeModal);
 
   // ローカル曲の場合は歌詞がない可能性が高い
   const isLocal = isLocalSong(song);
@@ -152,5 +160,5 @@ const LyricsModal: React.FC<LyricsModalProps> = ({ song }) => {
   );
 };
 
-export default LyricsModal;
+export default React.memo(LyricsModal);
 

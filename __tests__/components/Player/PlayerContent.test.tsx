@@ -25,8 +25,20 @@ jest.mock("@/hooks/audio/useAudioPlayer", () => () => ({
 jest.mock("@/hooks/audio/useAudioEqualizer", () => () => {});
 jest.mock("@/hooks/audio/usePlaybackRate", () => () => {});
 jest.mock("@/hooks/audio/useAudioEffects", () => () => {});
-jest.mock("@/hooks/stores/useLyricsStore", () => () => ({ toggleLyrics: jest.fn() }));
-jest.mock("@/hooks/stores/useLyricsModalStore", () => () => ({ openModal: jest.fn() }));
+jest.mock("@/hooks/stores/useLyricsStore", () => ({
+  __esModule: true,
+  default: (selector?: (s: any) => any) => {
+    const state = { toggleLyrics: jest.fn() };
+    return selector ? selector(state) : state;
+  },
+}));
+jest.mock("@/hooks/stores/useLyricsModalStore", () => ({
+  __esModule: true,
+  default: (selector?: (s: any) => any) => {
+    const state = { isOpen: false, openModal: jest.fn(), closeModal: jest.fn() };
+    return selector ? selector(state) : state;
+  },
+}));
 jest.mock("@/hooks/utils/useDiscordRpc", () => ({
   useDiscordRpc: () => ({}),
 }));

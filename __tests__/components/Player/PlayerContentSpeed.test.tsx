@@ -9,7 +9,17 @@ import { Song, Playlist } from "@/types";
 jest.mock("@/hooks/audio/useAudioPlayer");
 jest.mock("@/hooks/stores/useLyricsStore", () => ({
   __esModule: true,
-  default: () => ({ toggleLyrics: jest.fn() }),
+  default: (selector?: (s: any) => any) => {
+    const state = { toggleLyrics: jest.fn() };
+    return selector ? selector(state) : state;
+  },
+}));
+jest.mock("@/hooks/stores/useLyricsModalStore", () => ({
+  __esModule: true,
+  default: (selector?: (s: any) => any) => {
+    const state = { isOpen: false, openModal: jest.fn(), closeModal: jest.fn() };
+    return selector ? selector(state) : state;
+  },
 }));
 jest.mock("@/hooks/stores/useEqualizerStore", () => ({
   __esModule: true,
