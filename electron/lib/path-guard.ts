@@ -16,14 +16,13 @@ const INVALID_PATH_MESSAGE = "Invalid path or unsupported file extension";
  * ディレクトリトラバーサル (`..`) を含むパスかどうか。
  * 正規化前後の両方で判定する。
  */
+const TRAVERSAL_SEGMENT_PATTERN = /(^|[\\/])\.\.([\\/]|$)/;
+
 export function hasPathTraversal(filePath: string): boolean {
   const normalized = path.normalize(filePath);
-  const traversalPattern = /(\/|\\)\.\.(\/|\\|$)/;
   return (
-    filePath.includes("..") ||
-    normalized.includes("..") ||
-    traversalPattern.test(filePath) ||
-    traversalPattern.test(normalized)
+    TRAVERSAL_SEGMENT_PATTERN.test(filePath) ||
+    TRAVERSAL_SEGMENT_PATTERN.test(normalized)
   );
 }
 

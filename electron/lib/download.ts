@@ -38,8 +38,21 @@ export function downloadToFile(
     redirectCount = 0,
   } = options;
 
+  let parsedUrl: URL;
+  try {
+    parsedUrl = new URL(url);
+  } catch {
+    return Promise.reject(new Error(`Invalid URL: ${url}`));
+  }
+
+  if (parsedUrl.protocol !== "http:" && parsedUrl.protocol !== "https:") {
+    return Promise.reject(
+      new Error(`Only HTTP/HTTPS URLs are allowed: ${parsedUrl.protocol}`),
+    );
+  }
+
   return new Promise<void>((resolve, reject) => {
-    const client = url.startsWith("https") ? https : http;
+    const client = parsedUrl.protocol === "https:" ? https : http;
     const file = fs.createWriteStream(destPath);
 
     // リダイレクト再帰後は旧リスナーを無効化する。
@@ -96,9 +109,30 @@ export function downloadToFile(
         settled = true;
         request.destroy();
         response.destroy();
+
+        let nextRedirectUrl: string;
+        try {
+          const resolved = new URL(redirectUrl, parsedUrl.toString());
+          if (
+            resolved.protocol !== "http:" &&
+            resolved.protocol !== "https:"
+          ) {
+            throw new Error(
+              `Only HTTP/HTTPS redirects are allowed: ${resolved.protocol}`,
+            );
+          }
+          nextRedirectUrl = resolved.toString();
+        } catch (err) {
+          file.close(() => {
+            fs.unlink(destPath, () => {});
+            reject(err instanceof Error ? err : new Error(String(err)));
+          });
+          return;
+        }
+
         const nextOptions = { ...options, redirectCount: redirectCount + 1 };
         file.close(() => {
-          downloadToFile(redirectUrl, destPath, nextOptions)
+          downloadToFile(nextRedirectUrl, destPath, nextOptions)
             .then(resolve)
             .catch(reject);
         });

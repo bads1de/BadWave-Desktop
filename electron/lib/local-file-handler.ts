@@ -41,7 +41,10 @@ function resolveFilePath(urlObj: URL): string {
  * Electron 42 以降、Readable.toWeb のストリームは media で不安定なため
  * Buffer で返す（ファイルサイズは曲なので数MB程度）
  */
-export function serveLocalFile(request: Request, urlObj: URL): Response {
+export async function serveLocalFile(
+  request: Request,
+  urlObj: URL,
+): Promise<Response> {
   try {
     const method = request.method.toUpperCase();
     if (method === "OPTIONS") {
@@ -61,16 +64,26 @@ export function serveLocalFile(request: Request, urlObj: URL): Response {
       return new Response("Forbidden", { status: 403, headers: CORS_HEADERS });
     }
 
-    if (!fs.existsSync(filePath)) {
+    const stat = await fs.promises.stat(filePath);
+    if (!stat.isFile()) {
       return new Response("Not Found", { status: 404, headers: CORS_HEADERS });
     }
 
-    const stat = fs.statSync(filePath);
     const fileSize = stat.size;
     const contentType = MEDIA_MIME_TYPES[ext];
 
     const rangeHeader = request.headers.get("Range");
     if (rangeHeader) {
+      if (fileSize === 0) {
+        return new Response(null, {
+          status: 416,
+          headers: {
+            ...CORS_HEADERS,
+            "Content-Range": "bytes */0",
+          },
+        });
+      }
+
       const parts = rangeHeader.replace(/bytes=/, "").split("-");
 
       let start: number;
@@ -93,61 +106,61 @@ export function serveLocalFile(request: Request, urlObj: URL): Response {
         : Math.max(start, Math.min(end, fileSize - 1));
 
       const chunkSize = end - start + 1;
-      const buf = Buffer.alloc(chunkSize);
-      const fd = fs.openSync(filePath, "r");
-      try {
-        fs.readSync(fd, buf, 0, chunkSize, start);
-      } finally {
-        fs.closeSync(fd);
-      }
+      const rangeHeaders = {
+        ...CORS_HEADERS,
+        "Content-Range": `bytes ${start}-${end}/${fileSize}`,
+        "Accept-Ranges": "bytes",
+        "Content-Length": String(chunkSize),
+        "Content-Type": contentType,
+      };
 
       if (method === "HEAD") {
         return new Response(null, {
           status: 206,
-          headers: {
-            ...CORS_HEADERS,
-            "Content-Range": `bytes ${start}-${end}/${fileSize}`,
-            "Accept-Ranges": "bytes",
-            "Content-Length": String(chunkSize),
-            "Content-Type": contentType,
-          },
+          headers: rangeHeaders,
         });
+      }
+
+      const buf = Buffer.alloc(chunkSize);
+      const handle = await fs.promises.open(filePath, "r");
+      try {
+        await handle.read(buf, 0, chunkSize, start);
+      } finally {
+        await handle.close();
       }
 
       return new Response(buf, {
         status: 206,
-        headers: {
-          ...CORS_HEADERS,
-          "Content-Range": `bytes ${start}-${end}/${fileSize}`,
-          "Accept-Ranges": "bytes",
-          "Content-Length": String(chunkSize),
-          "Content-Type": contentType,
-        },
+        headers: rangeHeaders,
       });
     }
 
-    const buf = fs.readFileSync(filePath);
+    const headers = {
+      ...CORS_HEADERS,
+      "Content-Length": String(fileSize),
+      "Content-Type": contentType,
+      "Accept-Ranges": "bytes",
+    };
 
     if (method === "HEAD") {
       return new Response(null, {
         status: 200,
-        headers: {
-          ...CORS_HEADERS,
-          "Content-Length": String(fileSize),
-          "Content-Type": contentType,
-          "Accept-Ranges": "bytes",
-        },
+        headers,
       });
     }
 
+    if (fileSize === 0) {
+      return new Response(Buffer.alloc(0), {
+        status: 200,
+        headers,
+      });
+    }
+
+    const buf = await fs.promises.readFile(filePath);
+
     return new Response(buf, {
       status: 200,
-      headers: {
-        ...CORS_HEADERS,
-        "Content-Length": String(fileSize),
-        "Content-Type": contentType,
-        "Accept-Ranges": "bytes",
-      },
+      headers,
     });
   } catch (err) {
     console.error("[badwave] Local file fetch error:", err);

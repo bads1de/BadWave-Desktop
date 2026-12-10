@@ -23,3 +23,30 @@ export function isDirectoryAllowed(directoryPath: string): boolean {
 export function isSameDirectoryPath(a: string, b: string): boolean {
   return normalizeDirectoryPath(a) === normalizeDirectoryPath(b);
 }
+
+/**
+ * 指定されたファイルパスが指定ディレクトリ配下にあるか判定する
+ */
+export function isPathInsideDirectory(
+  filePath: string,
+  directoryPath: string,
+): boolean {
+  const normalizedDir = normalizeDirectoryPath(directoryPath);
+  const normalizedFile = normalizeDirectoryPath(filePath);
+  const rel = path.relative(normalizedDir, normalizedFile);
+  return rel !== "" && !rel.startsWith("..") && !path.isAbsolute(rel);
+}
+
+/**
+ * 指定されたファイルパスが許可済みディレクトリのいずれかの配下にあるか判定する
+ */
+export function isPathInsideAllowedDirectories(filePath: string): boolean {
+  for (const allowedDir of allowedDirectories) {
+    const normalizedFile = normalizeDirectoryPath(filePath);
+    const rel = path.relative(allowedDir, normalizedFile);
+    if (rel !== "" && !rel.startsWith("..") && !path.isAbsolute(rel)) {
+      return true;
+    }
+  }
+  return false;
+}

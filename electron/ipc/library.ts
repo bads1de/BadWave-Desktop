@@ -10,7 +10,10 @@ import { validateInput, filePathSchema, scanLibrarySchema } from "../lib/ipc-val
 import {
   isDirectoryAllowed,
   isSameDirectoryPath,
+  isPathInsideAllowedDirectories,
+  isPathInsideDirectory,
 } from "../lib/allowed-directories";
+import { hasPathTraversal } from "../lib/path-guard";
 import { MusicLibrary, FileMetadata } from "../../types/local";
 import { getErrorMessage } from "../lib/error";
 import { SUPPORTED_AUDIO_EXTENSIONS, ELECTRON_STORE_KEYS } from "../constants";
@@ -235,15 +238,30 @@ export function setupLibraryHandlers() {
       CHANNELS.GET_MP3_METADATA,
     );
 
+    if (hasPathTraversal(filePath)) {
+      return { error: "Path traversal is not allowed" };
+    }
+
     // 拡張子チェック: サポートされている音声ファイルのみ
     if (!isSupportedAudioFile(filePath)) {
       return { error: "Unsupported file extension" };
     }
 
     try {
-
       // 保存されているライブラリデータを取得
       const savedLibrary = getSavedLibrary();
+      const savedDirectoryPath = savedLibrary?.directoryPath;
+
+      // 許可されたミュージックディレクトリ配下のファイルのみ許可
+      const isAllowedFile =
+        isPathInsideAllowedDirectories(filePath) ||
+        (savedDirectoryPath
+          ? isPathInsideDirectory(filePath, savedDirectoryPath)
+          : false);
+
+      if (!isAllowedFile) {
+        return { error: "File path is outside allowed music directory" };
+      }
 
       // ファイルの最終更新日時を取得
       const stats = await fs.promises.stat(filePath);

@@ -235,6 +235,27 @@ describe("electron/lib/ipc-validate", () => {
       const result = songDownloadPayloadSchema.parse(payload);
       expect(result.image_path).toBe("");
     });
+
+    it("should reject non-http/https URLs in song_path, image_path, and video_path", () => {
+      expect(() =>
+        songDownloadPayloadSchema.parse({
+          ...validPayload,
+          song_path: "file:///etc/passwd",
+        }),
+      ).toThrow();
+      expect(() =>
+        songDownloadPayloadSchema.parse({
+          ...validPayload,
+          image_path: "javascript:alert(1)",
+        }),
+      ).toThrow();
+      expect(() =>
+        songDownloadPayloadSchema.parse({
+          ...validPayload,
+          video_path: "ftp://example.com/video.mp4",
+        }),
+      ).toThrow();
+    });
   });
 
   describe("cachedUserSchema", () => {
@@ -249,6 +270,15 @@ describe("electron/lib/ipc-validate", () => {
     it("should reject invalid email", () => {
       expect(() =>
         cachedUserSchema.parse({ id: "user-1", email: "not-an-email" }),
+      ).toThrow();
+    });
+
+    it("should reject non-http/https avatarUrl", () => {
+      expect(() =>
+        cachedUserSchema.parse({
+          id: "user-1",
+          avatarUrl: "javascript:alert(1)",
+        }),
       ).toThrow();
     });
   });

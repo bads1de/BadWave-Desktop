@@ -159,17 +159,14 @@ export const songDownloadPayloadSchema = z.object({
   userId: idSchema,
   title: z.string().min(1).max(500),
   author: z.string().min(1).max(500),
-  song_path: z.string().url().max(MAX_URL_LENGTH),
-  image_path: z
-    .string()
-    .url()
-    .max(MAX_URL_LENGTH)
+  song_path: externalUrlSchema,
+  image_path: externalUrlSchema
     .optional()
     .or(z.literal("")),
   duration: z.number().int().nonnegative().optional(),
   genre: z.string().max(100).optional(),
   lyrics: z.string().max(MAX_LYRICS_LENGTH).optional(),
-  video_path: z.string().url().max(MAX_URL_LENGTH).optional(),
+  video_path: externalUrlSchema.optional(),
   created_at: z.string().min(1).max(100),
 });
 
@@ -179,7 +176,7 @@ export const songDownloadPayloadSchema = z.object({
 export const cachedUserSchema = z.object({
   id: idSchema,
   email: z.string().email().max(320).optional(),
-  avatarUrl: z.string().url().max(MAX_URL_LENGTH).optional(),
+  avatarUrl: externalUrlSchema.optional(),
 });
 
 /**

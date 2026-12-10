@@ -37,7 +37,7 @@ function registerBadwaveProtocol() {
 
     // ローカルファイルへのアクセス
     if (urlObj.hostname === "file") {
-      return serveLocalFile(request, urlObj);
+      return await serveLocalFile(request, urlObj);
     }
 
     // hostname が file 以外（badwave://C:/... 形式など）も拾う
@@ -46,7 +46,7 @@ function registerBadwaveProtocol() {
       urlObj.pathname &&
       urlObj.pathname !== "/auth/callback"
     ) {
-      return serveLocalFile(request, urlObj);
+      return await serveLocalFile(request, urlObj);
     }
 
     return new Response("Not Found", { status: 404 });

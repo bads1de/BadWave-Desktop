@@ -94,4 +94,49 @@ describe("downloadToFile", () => {
       started.server.close();
     }
   });
+
+  it("相対 Location ヘッダのリダイレクトを解決してダウンロードできる", async () => {
+    const body = "redirected content";
+    const { server, port } = await startServer((req, res) => {
+      if (req.url === "/start") {
+        res.writeHead(302, { Location: "/final.mp3" });
+        res.end();
+        return;
+      }
+      res.writeHead(200, { "Content-Length": String(body.length) });
+      res.end(body);
+    });
+
+    const dest = path.join(os.tmpdir(), `badwave-rel-redirect-${Date.now()}.mp3`);
+    createdFiles.push(dest);
+
+    try {
+      await downloadToFile(`http://127.0.0.1:${port}/start`, dest);
+      expect(fs.readFileSync(dest, "utf-8")).toBe(body);
+    } finally {
+      server.close();
+    }
+  });
+
+  it("http/https 以外の初期 URL やリダイレクト先スキームを拒否する", async () => {
+    const dest = path.join(os.tmpdir(), `badwave-proto-reject-${Date.now()}.mp3`);
+    createdFiles.push(dest);
+
+    await expect(downloadToFile("file:///etc/passwd", dest)).rejects.toThrow(
+      /Only HTTP\/HTTPS/,
+    );
+
+    const { server, port } = await startServer((_req, res) => {
+      res.writeHead(302, { Location: "file:///etc/passwd" });
+      res.end();
+    });
+
+    try {
+      await expect(
+        downloadToFile(`http://127.0.0.1:${port}/bad-redirect`, dest),
+      ).rejects.toThrow(/Only HTTP\/HTTPS/);
+    } finally {
+      server.close();
+    }
+  });
 });
