@@ -116,6 +116,8 @@ export function useSectionQuery<T>(options: SectionQueryOptions<T>) {
     }
   };
 
+  const effectiveNetworkMode = networkMode ?? (electron ? "always" : undefined);
+
   const query = useQuery({
     queryKey,
     queryFn,
@@ -126,7 +128,7 @@ export function useSectionQuery<T>(options: SectionQueryOptions<T>) {
     ...(useKeepPreviousData ? { placeholderData: keepPreviousData } : {}),
     ...(initialData !== undefined ? { initialData } : {}),
     ...(select ? { select } : {}),
-    ...(networkMode ? { networkMode } : {}),
+    ...(effectiveNetworkMode ? { networkMode: effectiveNetworkMode } : {}),
   });
 
   const isPaused = query.fetchStatus === "paused";

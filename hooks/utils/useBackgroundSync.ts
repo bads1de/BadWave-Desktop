@@ -80,11 +80,13 @@ export const useBackgroundSync = () => {
               continue;
             }
 
-            if (playlistSongsData && playlistSongsData.length > 0) {
-              const songs = playlistSongsData.map((item: { songs: Song }) => ({
-                ...item.songs,
-                songType: "regular",
-              })) as Song[];
+            if (playlistSongsData) {
+              const songs = playlistSongsData
+                .filter((item: { songs: Song | null }) => Boolean(item.songs))
+                .map((item: { songs: Song }) => ({
+                  ...item.songs,
+                  songType: "regular",
+                })) as Song[];
 
               await electronAPI.cache.syncPlaylistSongs({
                 playlistId: String(playlist.id),
@@ -118,10 +120,12 @@ export const useBackgroundSync = () => {
         }
 
         if (likedData) {
-          const songs = likedData.map((item: { songs: Song }) => ({
-            ...item.songs,
-            songType: "regular",
-          })) as Song[];
+          const songs = likedData
+            .filter((item: { songs: Song | null }) => Boolean(item.songs))
+            .map((item: { songs: Song }) => ({
+              ...item.songs,
+              songType: "regular",
+            })) as Song[];
 
           await electronAPI.cache.syncLikedSongs({ userId: user.id, songs });
 

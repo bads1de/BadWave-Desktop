@@ -201,5 +201,62 @@ describe("useLikeMutation", () => {
         expect(queryClient.getQueryData([CACHED_QUERIES.likeStatus, songId, userId])).toBe(false);
       });
     });
+
+    it("Supabase の挿入失敗時にローカル DB とキャッシュをロールバックする", async () => {
+      const queryClient = new QueryClient({
+        defaultOptions: { mutations: { retry: false }, queries: { retry: false } },
+      });
+      const wrapper = ({ children }: { children: React.ReactNode }) => (
+        <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
+      );
+
+      queryClient.setQueryData([CACHED_QUERIES.likeStatus, songId, userId], false);
+      mockFrom.mockReturnValue({
+        insert: jest.fn().mockResolvedValue({ error: { message: "Insert failed" } }),
+      });
+
+      const { result } = renderHook(() => useLikeMutation(songId, userId), {
+        wrapper,
+      });
+
+      await act(async () => {
+        await result.current.mutateAsync(false).catch(() => {});
+      });
+
+      expect(window.electron.cache.addLikedSong).toHaveBeenCalledWith({ userId, songId });
+      expect(window.electron.cache.removeLikedSong).toHaveBeenCalledWith({ userId, songId });
+      expect(queryClient.getQueryData([CACHED_QUERIES.likeStatus, songId, userId])).toBe(false);
+      expect(toast.error).toHaveBeenCalled();
+    });
+
+    it("Supabase の削除失敗時にローカル DB とキャッシュをロールバックする", async () => {
+      const queryClient = new QueryClient({
+        defaultOptions: { mutations: { retry: false }, queries: { retry: false } },
+      });
+      const wrapper = ({ children }: { children: React.ReactNode }) => (
+        <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
+      );
+
+      queryClient.setQueryData([CACHED_QUERIES.likeStatus, songId, userId], true);
+      const mockDelete = jest.fn().mockReturnThis();
+      const mockEq1 = jest.fn().mockReturnThis();
+      const mockEq2 = jest.fn().mockResolvedValue({ error: { message: "Delete failed" } });
+      mockFrom.mockReturnValue({ delete: mockDelete, eq: mockEq1 });
+      mockDelete.mockReturnValue({ eq: mockEq1 });
+      mockEq1.mockReturnValue({ eq: mockEq2 });
+
+      const { result } = renderHook(() => useLikeMutation(songId, userId), {
+        wrapper,
+      });
+
+      await act(async () => {
+        await result.current.mutateAsync(true).catch(() => {});
+      });
+
+      expect(window.electron.cache.removeLikedSong).toHaveBeenCalledWith({ userId, songId });
+      expect(window.electron.cache.addLikedSong).toHaveBeenCalledWith({ userId, songId });
+      expect(queryClient.getQueryData([CACHED_QUERIES.likeStatus, songId, userId])).toBe(true);
+      expect(toast.error).toHaveBeenCalled();
+    });
   });
 });

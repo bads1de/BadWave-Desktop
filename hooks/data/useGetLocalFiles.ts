@@ -312,6 +312,7 @@ const useGetLocalFiles = (directoryPath: string | null) => {
     // ローカルファイルは重いスキャン処理のため、ユーザーが明示的に再スキャンするまでキャッシュを永続化
     staleTime: Infinity,
     gcTime: Infinity,
+    networkMode: "always",
     enabled: !!directoryPath,
   });
 

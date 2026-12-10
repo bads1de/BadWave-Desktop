@@ -301,5 +301,61 @@ describe("useMutatePlaylistSong", () => {
       ]);
       expect(cached).toEqual(initialSongs);
     });
+
+    it("addPlaylistSong で Supabase 失敗時にローカル DB とキャッシュをロールバックする", async () => {
+      mockFrom.mockReturnValue({
+        insert: jest.fn().mockResolvedValue({ error: { message: "Insert failed" } }),
+      });
+
+      const { wrapper, queryClient } = createWrapper();
+      const initialSongs = [{ id: "existing-song", playlist_id: playlistId }];
+      queryClient.setQueryData(
+        [CACHED_QUERIES.playlists, playlistId, "songs"],
+        initialSongs,
+      );
+
+      const { result } = renderHook(() => useMutatePlaylistSong(), { wrapper });
+
+      await act(async () => {
+        await result.current.addPlaylistSong.mutateAsync({ songId, playlistId }).catch(() => {});
+      });
+
+      expect(window.electron.cache.addPlaylistSong).toHaveBeenCalledWith({ playlistId, songId });
+      expect(window.electron.cache.removePlaylistSong).toHaveBeenCalledWith({ playlistId, songId });
+      expect(queryClient.getQueryData([CACHED_QUERIES.playlists, playlistId, "songs"])).toEqual(initialSongs);
+      expect(toast.error).toHaveBeenCalled();
+    });
+
+    it("deletePlaylistSong で Supabase 失敗時にローカル DB とキャッシュをロールバックする", async () => {
+      const mockDelete = jest.fn().mockReturnThis();
+      const mockEq1 = jest.fn().mockReturnThis();
+      const mockEq2 = jest.fn().mockReturnThis();
+      const mockEq3 = jest.fn().mockResolvedValue({ error: { message: "Delete failed" } });
+      mockFrom.mockReturnValue({ delete: mockDelete });
+      mockDelete.mockReturnValue({ eq: mockEq1 });
+      mockEq1.mockReturnValue({ eq: mockEq2 });
+      mockEq2.mockReturnValue({ eq: mockEq3 });
+
+      const { wrapper, queryClient } = createWrapper();
+      const initialSongs = [
+        { id: songId, playlist_id: playlistId },
+        { id: "other-song", playlist_id: playlistId },
+      ];
+      queryClient.setQueryData(
+        [CACHED_QUERIES.playlists, playlistId, "songs"],
+        initialSongs,
+      );
+
+      const { result } = renderHook(() => useMutatePlaylistSong(), { wrapper });
+
+      await act(async () => {
+        await result.current.deletePlaylistSong.mutateAsync({ songId, playlistId }).catch(() => {});
+      });
+
+      expect(window.electron.cache.removePlaylistSong).toHaveBeenCalledWith({ playlistId, songId });
+      expect(window.electron.cache.addPlaylistSong).toHaveBeenCalledWith({ playlistId, songId });
+      expect(queryClient.getQueryData([CACHED_QUERIES.playlists, playlistId, "songs"])).toEqual(initialSongs);
+      expect(toast.error).toHaveBeenCalled();
+    });
   });
 });

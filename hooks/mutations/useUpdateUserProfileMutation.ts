@@ -46,7 +46,6 @@ const useUpdateUserProfileMutation = (accountModal: AccountModalHook) => {
   const updateProfile = useMutation({
     mutationFn: async ({ userId, fullName }: UpdateProfileParams) => {
       if (!userId) {
-        toast.error(ERROR_MESSAGES.USER_ID_REQUIRED);
         throw new Error(ERROR_MESSAGES.USER_ID_REQUIRED);
       }
 
@@ -57,7 +56,6 @@ const useUpdateUserProfileMutation = (accountModal: AccountModalHook) => {
         .eq("id", userId);
 
       if (error) {
-        toast.error(getErrorMessage(error));
         throw new Error(getErrorMessage(error));
       }
 
@@ -76,7 +74,7 @@ const useUpdateUserProfileMutation = (accountModal: AccountModalHook) => {
     },
     onError: (error: Error) => {
       console.error("Update profile error:", error);
-      toast.error(ERROR_MESSAGES.UPDATE_PROFILE_FAILED);
+      toast.error(getErrorMessage(error, ERROR_MESSAGES.UPDATE_PROFILE_FAILED));
     },
   });
 
@@ -93,33 +91,14 @@ const useUpdateUserProfileMutation = (accountModal: AccountModalHook) => {
       const { isAdmin } = await checkIsAdmin();
 
       if (!isAdmin) {
-        toast.error(ERROR_MESSAGES.ADMIN_REQUIRED);
         throw new Error(ERROR_MESSAGES.ADMIN_REQUIRED);
       }
 
       if (!userId || !avatarFile) {
-        toast.error(ERROR_MESSAGES.USER_ID_AND_IMAGE_REQUIRED);
         throw new Error(ERROR_MESSAGES.USER_ID_AND_IMAGE_REQUIRED);
       }
 
-      // 既存のアバター画像がある場合は削除する
-      if (currentAvatarUrl) {
-        try {
-          // 画像のファイルパスを取得
-          const filePath = currentAvatarUrl.split("/").pop();
-
-          // R2ストレージから既存画像を削除
-          const deleteResult = await deleteFileFromR2("image", filePath!);
-          if (!deleteResult.success) {
-            console.error("画像の削除に失敗しました", deleteResult.error);
-          }
-        } catch (error) {
-          console.error("画像の削除に失敗しました", error);
-          // 削除に失敗しても続行
-        }
-      }
-
-      // 新しいアバター画像をアップロードする
+      // 1. 新しいアバター画像を先にアップロードする（失敗時に旧画像を消失させない）
       const formData = new FormData();
       formData.append("file", avatarFile);
       formData.append("bucketName", "image");
@@ -128,21 +107,41 @@ const useUpdateUserProfileMutation = (accountModal: AccountModalHook) => {
       const result = await uploadFileToR2(formData);
 
       if (!result.success || !result.url) {
-        toast.error(result.error || ERROR_MESSAGES.UPLOAD_FAILED);
         throw new Error(result.error || ERROR_MESSAGES.UPLOAD_FAILED);
       }
 
       const avatarUrl = result.url;
 
-      // データベースのユーザー情報を更新する
+      // 2. データベースのユーザー情報を更新する
       const { error } = await supabaseClient
         .from(TABLES.USERS)
         .update({ avatar_url: avatarUrl })
         .eq("id", userId);
 
       if (error) {
-        toast.error(getErrorMessage(error));
+        // DB更新失敗時は新規アップロード済みファイルをベストエフォートで削除
+        const uploadedKey = avatarUrl.split("/").pop();
+        if (uploadedKey) {
+          await deleteFileFromR2("image", uploadedKey).catch((cleanupError) => {
+            console.error("ロールバック削除に失敗しました", cleanupError);
+          });
+        }
         throw new Error(getErrorMessage(error));
+      }
+
+      // 3. DB更新成功後にのみ既存のアバター画像を削除する（失敗は非致命的）
+      if (currentAvatarUrl) {
+        try {
+          const filePath = currentAvatarUrl.split("/").pop();
+          if (filePath) {
+            const deleteResult = await deleteFileFromR2("image", filePath);
+            if (!deleteResult.success) {
+              console.error("画像の削除に失敗しました", deleteResult.error);
+            }
+          }
+        } catch (deleteError) {
+          console.error("画像の削除に失敗しました", deleteError);
+        }
       }
 
       return { userId, avatarUrl };
@@ -167,7 +166,6 @@ const useUpdateUserProfileMutation = (accountModal: AccountModalHook) => {
   const updatePassword = useMutation({
     mutationFn: async ({ newPassword }: UpdatePasswordParams) => {
       if (!newPassword || newPassword.length < 8) {
-        toast.error(ERROR_MESSAGES.PASSWORD_MIN_LENGTH);
         throw new Error(ERROR_MESSAGES.PASSWORD_MIN_LENGTH);
       }
 
@@ -177,7 +175,6 @@ const useUpdateUserProfileMutation = (accountModal: AccountModalHook) => {
       });
 
       if (error) {
-        toast.error(getErrorMessage(error));
         throw new Error(getErrorMessage(error));
       }
 
@@ -192,7 +189,7 @@ const useUpdateUserProfileMutation = (accountModal: AccountModalHook) => {
     },
     onError: (error: Error) => {
       console.error("Update password error:", error);
-      toast.error(ERROR_MESSAGES.UPDATE_PASSWORD_FAILED);
+      toast.error(getErrorMessage(error, ERROR_MESSAGES.UPDATE_PASSWORD_FAILED));
     },
   });
 

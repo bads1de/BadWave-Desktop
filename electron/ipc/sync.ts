@@ -17,7 +17,7 @@ import {
   SongDownloadedFields,
   SpotlightDownloadedFields,
 } from "../utils/syncMapper";
-import { inArray, sql } from "drizzle-orm";
+import { eq, inArray, sql } from "drizzle-orm";
 import { getErrorMessage } from "../lib/error";
 import {
   validateInput,
@@ -64,6 +64,10 @@ export function setupSyncHandlers() {
           imagePath: songs.imagePath,
           videoPath: songs.videoPath,
           downloadedAt: songs.downloadedAt,
+          duration: songs.duration,
+          playCount: songs.playCount,
+          likeCount: songs.likeCount,
+          createdAt: songs.createdAt,
         })
         .from(songs)
         .where(inArray(songs.id, batchIds))
@@ -113,7 +117,7 @@ export function setupSyncHandlers() {
         rawData,
         CHANNELS.SYNC_SONGS_METADATA,
       ) as SongForSync[];
-      const count = internalSyncSongs(data);
+      const count = db.transaction(() => internalSyncSongs(data));
       return { success: true, count };
     } catch (error: unknown) {
       console.error("[Sync] Songs Metadata Error:", error);
@@ -133,21 +137,23 @@ export function setupSyncHandlers() {
 
       const records = data.map(mapSyncPlaylistToRow);
 
-      // SQLiteのバインド変数上限(999)を超えないようバッチ分割してUPSERT
-      for (let i = 0; i < records.length; i += BATCH_SIZE) {
-        const batch = records.slice(i, i + BATCH_SIZE);
-        db.insert(playlists)
-          .values(batch)
-          .onConflictDoUpdate({
-            target: playlists.id,
-            set: {
-              title: sql`excluded.title`,
-              imagePath: sql`excluded.image_path`,
-              isPublic: sql`excluded.is_public`,
-            },
-          })
-          .run();
-      }
+      // SQLiteのバインド変数上限(999)を超えないようバッチ分割してトランザクション内UPSERT
+      db.transaction(() => {
+        for (let i = 0; i < records.length; i += BATCH_SIZE) {
+          const batch = records.slice(i, i + BATCH_SIZE);
+          db.insert(playlists)
+            .values(batch)
+            .onConflictDoUpdate({
+              target: playlists.id,
+              set: {
+                title: sql`excluded.title`,
+                imagePath: sql`excluded.image_path`,
+                isPublic: sql`excluded.is_public`,
+              },
+            })
+            .run();
+        }
+      });
 
       return { success: true, count: data.length };
     } catch (error: unknown) {
@@ -166,23 +172,35 @@ export function setupSyncHandlers() {
           CHANNELS.SYNC_PLAYLIST_SONGS,
         ) as { playlistId: string; songs: SongForSync[] };
 
+        const normalizedPlaylistId = normalizeId(playlistId);
+
         db.transaction(() => {
+          // 対象プレイリストの既存リンクをクリアしてから最新リストを挿入（削除の差分同期）
+          db.delete(playlistSongs)
+            .where(eq(playlistSongs.playlistId, normalizedPlaylistId))
+            .run();
+
+          if (fullSongsData.length === 0) return;
+
           internalSyncSongs(fullSongsData);
 
           const joinRecords = fullSongsData.map((songData) => ({
-            id: `${playlistId}_${normalizeId(songData.id)}`,
-            playlistId: normalizeId(playlistId),
+            id: `${normalizedPlaylistId}_${normalizeId(songData.id)}`,
+            playlistId: normalizedPlaylistId,
             songId: normalizeId(songData.id),
             addedAt: songData.created_at,
           }));
 
-          db.insert(playlistSongs)
-            .values(joinRecords)
-            .onConflictDoNothing()
-            .run();
+          for (let i = 0; i < joinRecords.length; i += BATCH_SIZE) {
+            const batch = joinRecords.slice(i, i + BATCH_SIZE);
+            db.insert(playlistSongs)
+              .values(batch)
+              .onConflictDoNothing()
+              .run();
+          }
         });
 
-        return { success: true };
+        return { success: true, count: fullSongsData.length };
       } catch (error: unknown) {
         console.error("[Sync] Playlist Songs Error:", error);
         return { success: false, error: getErrorMessage(error) };
@@ -200,22 +218,34 @@ export function setupSyncHandlers() {
           CHANNELS.SYNC_LIKED_SONGS,
         ) as { userId: string; songs: SongForSync[] };
 
+        const normalizedUserId = String(userId);
+
         db.transaction(() => {
+          // 対象ユーザーの既存いいねをクリアしてから最新リストを挿入（解除の差分同期）
+          db.delete(likedSongs)
+            .where(eq(likedSongs.userId, normalizedUserId))
+            .run();
+
+          if (fullSongsData.length === 0) return;
+
           internalSyncSongs(fullSongsData);
 
           const joinRecords = fullSongsData.map((songData) => ({
-            userId: String(userId),
+            userId: normalizedUserId,
             songId: normalizeId(songData.id),
             likedAt: songData.created_at || new Date().toISOString(),
           }));
 
-          db.insert(likedSongs)
-            .values(joinRecords)
-            .onConflictDoNothing()
-            .run();
+          for (let i = 0; i < joinRecords.length; i += BATCH_SIZE) {
+            const batch = joinRecords.slice(i, i + BATCH_SIZE);
+            db.insert(likedSongs)
+              .values(batch)
+              .onConflictDoNothing()
+              .run();
+          }
         });
 
-        return { success: true };
+        return { success: true, count: fullSongsData.length };
       } catch (error: unknown) {
         console.error("[Sync] Liked Songs Error:", error);
         return { success: false, error: getErrorMessage(error) };
@@ -259,25 +289,27 @@ export function setupSyncHandlers() {
         mapSyncSpotlightToRow(item, existingMap.get(normalizeId(item.id)))
       );
 
-      // バッチ分割してバルクUPSERT
-      for (let i = 0; i < records.length; i += BATCH_SIZE) {
-        const batch = records.slice(i, i + BATCH_SIZE);
-        db.insert(spotlights)
-          .values(batch)
-          .onConflictDoUpdate({
-            target: spotlights.id,
-            set: {
-              title: sql`excluded.title`,
-              author: sql`excluded.author`,
-              description: sql`excluded.description`,
-              genre: sql`excluded.genre`,
-              originalVideoPath: sql`excluded.original_video_path`,
-              originalThumbnailPath: sql`excluded.original_thumbnail_path`,
-              createdAt: sql`excluded.created_at`,
-            },
-          })
-          .run();
-      }
+      // バッチ分割してトランザクション内UPSERT
+      db.transaction(() => {
+        for (let i = 0; i < records.length; i += BATCH_SIZE) {
+          const batch = records.slice(i, i + BATCH_SIZE);
+          db.insert(spotlights)
+            .values(batch)
+            .onConflictDoUpdate({
+              target: spotlights.id,
+              set: {
+                title: sql`excluded.title`,
+                author: sql`excluded.author`,
+                description: sql`excluded.description`,
+                genre: sql`excluded.genre`,
+                originalVideoPath: sql`excluded.original_video_path`,
+                originalThumbnailPath: sql`excluded.original_thumbnail_path`,
+                createdAt: sql`excluded.created_at`,
+              },
+            })
+            .run();
+        }
+      });
 
       return { success: true, count: data.length };
     } catch (error: unknown) {

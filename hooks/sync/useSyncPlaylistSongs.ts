@@ -5,6 +5,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { CACHED_QUERIES, TABLES } from "@/constants";
 import { extractSongsFromJoin } from "@/libs/songUtils";
 import { useSyncBase } from "./useSyncBase";
+import { assertSyncResult } from "./assertSyncResult";
 import { getErrorMessage } from "@/libs/utils/error";
 
 /**
@@ -40,10 +41,12 @@ export const useSyncPlaylistSongs = (
 
     const songs = extractSongsFromJoin(data);
 
-    await electronAPI.cache.syncPlaylistSongs({
-      playlistId: String(playlistId),
-      songs,
-    });
+    assertSyncResult(
+      await electronAPI.cache.syncPlaylistSongs({
+        playlistId: String(playlistId),
+        songs,
+      }),
+    );
 
     // キャッシュを無効化してUIを更新
     await queryClient.invalidateQueries({

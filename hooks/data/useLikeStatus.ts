@@ -52,6 +52,7 @@ const useLikeStatus = (songId: string, userId?: string) => {
     },
     staleTime: CACHE_CONFIG.staleTime,
     gcTime: CACHE_CONFIG.gcTime,
+    networkMode: "always",
     // Electron環境またはオンライン時に有効
     enabled:
       (isElectron() || isOnline) &&

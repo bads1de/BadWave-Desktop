@@ -64,7 +64,7 @@ const useMutatePlaylistSong = () => {
         await electronCache.removePlaylistSong({ playlistId, songId });
       }
 
-      // --- Step 2: Supabaseから削除（バックグラウンド）---
+      // --- Step 2: Supabaseから削除 ---
       try {
         const { error } = await supabaseClient
           .from(TABLES.PLAYLIST_SONGS)
@@ -74,10 +74,17 @@ const useMutatePlaylistSong = () => {
           .eq("song_id", songId);
 
         if (error) {
-          console.warn("[Playlist] Supabase delete failed:", error);
+          throw error;
         }
       } catch (syncError) {
-        console.warn("[Playlist] Supabase sync failed:", syncError);
+        if (isElectron()) {
+          try {
+            await electronCache.addPlaylistSong({ playlistId, songId });
+          } catch (rollbackError) {
+            console.error("[Playlist] Local DB rollback failed:", rollbackError);
+          }
+        }
+        throw syncError;
       }
 
       return { songId, playlistId };
@@ -146,7 +153,7 @@ const useMutatePlaylistSong = () => {
         await electronCache.addPlaylistSong({ playlistId, songId });
       }
 
-      // --- Step 2: Supabaseに追加（バックグラウンド）---
+      // --- Step 2: Supabaseに追加 ---
       try {
         const { error } = await supabaseClient.from(TABLES.PLAYLIST_SONGS).insert({
           playlist_id: playlistId,
@@ -156,11 +163,11 @@ const useMutatePlaylistSong = () => {
         });
 
         if (error) {
-          console.warn("[Playlist] Supabase insert failed:", error);
+          throw error;
         }
 
         // プレイリストの画像を更新する必要がある場合
-        if (updateImagePath && !error) {
+        if (updateImagePath) {
           const { error: updateError } = await supabaseClient
             .from(TABLES.PLAYLISTS)
             .update({ image_path: updateImagePath })
@@ -172,7 +179,14 @@ const useMutatePlaylistSong = () => {
           }
         }
       } catch (syncError) {
-        console.warn("[Playlist] Supabase sync failed:", syncError);
+        if (isElectron()) {
+          try {
+            await electronCache.removePlaylistSong({ playlistId, songId });
+          } catch (rollbackError) {
+            console.error("[Playlist] Local DB rollback failed:", rollbackError);
+          }
+        }
+        throw syncError;
       }
 
       return { songId, playlistId };

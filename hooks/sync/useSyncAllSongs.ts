@@ -4,6 +4,7 @@ import { electronAPI } from "@/libs/electron/index";
 import { useQueryClient } from "@tanstack/react-query";
 import { CACHED_QUERIES, TABLES } from "@/constants";
 import { useSyncBase } from "./useSyncBase";
+import { assertSyncResult } from "./assertSyncResult";
 import { getErrorMessage } from "@/libs/utils/error";
 
 /**
@@ -34,7 +35,7 @@ export const useSyncAllSongs = (options?: { autoSync?: boolean }) => {
       if (error) throw new Error(getErrorMessage(error));
 
       if (data && data.length > 0) {
-        await electronAPI.cache.syncSongsMetadata(data);
+        assertSyncResult(await electronAPI.cache.syncSongsMetadata(data));
         totalSynced += data.length;
         offset += pageSize;
         hasMore = data.length === pageSize;

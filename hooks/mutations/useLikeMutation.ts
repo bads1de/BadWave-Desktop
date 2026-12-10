@@ -50,6 +50,19 @@ const useLikeMutation = (songId: string, userId?: string) => {
       }
 
       // --- Step 2: Supabaseに更新 ---
+      const rollbackLocalDb = async () => {
+        if (!isElectron()) return;
+        try {
+          if (isCurrentlyLiked) {
+            await electronCache.addLikedSong({ userId, songId });
+          } else {
+            await electronCache.removeLikedSong({ userId, songId });
+          }
+        } catch (rollbackError) {
+          console.error("[Like] Local DB rollback failed:", rollbackError);
+        }
+      };
+
       try {
         if (isCurrentlyLiked) {
           // いいねを削除
@@ -60,19 +73,19 @@ const useLikeMutation = (songId: string, userId?: string) => {
             .eq("song_id", songId);
 
           if (error) {
-            console.warn("[Like] Supabase delete failed:", error);
-          } else {
-            // いいねカウントを減らす（RPC）
-            await supabaseClient
-              .rpc("increment_like_count", {
-                song_id: songId,
-                increment_value: -1,
-              })
-              .then(({ error }) => {
-                if (error)
-                  console.warn("[Like] like_count update failed:", error);
-              });
+            throw error;
           }
+
+          // いいねカウントを減らす（RPC）
+          await supabaseClient
+            .rpc("increment_like_count", {
+              song_id: songId,
+              increment_value: -1,
+            })
+            .then(({ error: rpcError }) => {
+              if (rpcError)
+                console.warn("[Like] like_count update failed:", rpcError);
+            });
         } else {
           // いいねを追加
           const { error } = await supabaseClient
@@ -83,26 +96,23 @@ const useLikeMutation = (songId: string, userId?: string) => {
             });
 
           if (error) {
-            console.warn("[Like] Supabase insert failed:", error);
-          } else {
-            // いいねカウントを増やす（RPC）
-            await supabaseClient
-              .rpc("increment_like_count", {
-                song_id: songId,
-                increment_value: 1,
-              })
-              .then(({ error }) => {
-                if (error)
-                  console.warn("[Like] like_count update failed:", error);
-              });
+            throw error;
           }
+
+          // いいねカウントを増やす（RPC）
+          await supabaseClient
+            .rpc("increment_like_count", {
+              song_id: songId,
+              increment_value: 1,
+            })
+            .then(({ error: rpcError }) => {
+              if (rpcError)
+                console.warn("[Like] like_count update failed:", rpcError);
+            });
         }
       } catch (syncError) {
-        console.warn(
-          "[Like] Supabase sync failed, will retry later:",
-          syncError
-        );
-        // オプション: 再試行キューに追加する処理をここに追加
+        await rollbackLocalDb();
+        throw syncError;
       }
 
       return !isCurrentlyLiked;

@@ -18,6 +18,10 @@ export interface SongDownloadedFields {
   imagePath: string | null;
   videoPath: string | null;
   downloadedAt: Date | null;
+  duration?: number | null;
+  playCount?: number | null;
+  likeCount?: number | null;
+  createdAt?: string | null;
 }
 
 /**
@@ -32,13 +36,26 @@ export interface SpotlightDownloadedFields {
 /**
  * Supabase の曲データを SQLite の挿入行に変換する。
  * 既存レコードのダウンロード済みフィールド (local paths, downloadedAt) は保持する。
- *
- * sync.ts に手書きされていたマッピングを共通化。
+ * また、入力で未指定の duration / count / like_count / created_at も既存値を保持する。
  */
 export function mapSyncSongToRow(
   song: SongForSync,
   existing?: SongDownloadedFields | null,
 ): SongInsertRow {
+  const duration =
+    song.duration !== undefined && song.duration !== null
+      ? Number(song.duration)
+      : (existing?.duration ?? null);
+  const playCount =
+    song.count !== undefined && song.count !== null
+      ? Number(song.count)
+      : (existing?.playCount ?? 0);
+  const likeCount =
+    song.like_count !== undefined && song.like_count !== null
+      ? Number(song.like_count)
+      : (existing?.likeCount ?? 0);
+  const createdAt = song.created_at || existing?.createdAt || "";
+
   return {
     id: normalizeId(song.id),
     userId: String(song.user_id || ""),
@@ -50,12 +67,12 @@ export function mapSyncSongToRow(
     originalSongPath: song.song_path,
     originalImagePath: song.image_path,
     originalVideoPath: song.video_path,
-    duration: song.duration ? Number(song.duration) : null,
+    duration,
     genre: song.genre,
     lyrics: song.lyrics,
-    playCount: song.count ? Number(song.count) : 0,
-    likeCount: song.like_count ? Number(song.like_count) : 0,
-    createdAt: song.created_at,
+    playCount,
+    likeCount,
+    createdAt,
     downloadedAt: existing?.downloadedAt ?? null,
   };
 }

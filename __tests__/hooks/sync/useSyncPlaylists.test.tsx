@@ -64,4 +64,28 @@ describe("useSyncPlaylists", () => {
     expect(mockEq).toHaveBeenCalledWith("user_id", "user-1");
     expect(window.electron.cache.syncPlaylists).toHaveBeenCalledWith(mockData);
   });
+
+  it("IPCがsuccess:falseを返した場合はエラーとして扱う", async () => {
+    const mockData = [{ id: "pl-1", title: "My Playlist" }];
+    mockFrom.mockReturnValue({
+      select: jest.fn().mockReturnThis(),
+      eq: jest.fn().mockReturnThis(),
+      order: jest.fn().mockResolvedValue({ data: mockData, error: null }),
+    });
+    (window.electron.cache.syncPlaylists as jest.Mock).mockResolvedValueOnce({
+      success: false,
+      error: "SQLite sync error",
+    });
+
+    const { result } = renderHook(() => useSyncPlaylists({ autoSync: false }), {
+      wrapper: createWrapper(),
+    });
+
+    let syncResult;
+    await act(async () => {
+      syncResult = await result.current.sync();
+    });
+
+    expect(syncResult).toMatchObject({ success: false, reason: "error" });
+  });
 });

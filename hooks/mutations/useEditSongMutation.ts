@@ -9,6 +9,7 @@ import { checkIsAdmin } from "@/actions/checkAdmin";
 import { getErrorMessage } from "@/libs/utils/error";
 import { sanitizeTitle } from "@/libs/utils";
 import { serializeGenres } from "@/libs/songUtils";
+import { electronAPI } from "@/libs/electron";
 import { CACHED_QUERIES, TABLES } from "@/constants";
 import { Song } from "@/types";
 import { ERROR_MESSAGES } from "@/constants/errorMessages";
@@ -51,54 +52,33 @@ const useEditSongMutation = (editModal: EditModalHook) => {
     bucketName,
     fileType,
     fileNamePrefix,
-    currentPath,
   }: {
     file: File;
     bucketName: "video" | "song" | "image";
     fileType: "video" | "audio" | "image";
     fileNamePrefix: string;
-    currentPath?: string;
   }) => {
-    try {
-      const formData = new FormData();
-      formData.append("file", file);
-      formData.append("bucketName", bucketName);
-      formData.append("fileNamePrefix", fileNamePrefix);
+    const formData = new FormData();
+    formData.append("file", file);
+    formData.append("bucketName", bucketName);
+    formData.append("fileNamePrefix", fileNamePrefix);
 
-      const result = await uploadFileToR2(formData);
+    const result = await uploadFileToR2(formData);
 
-      if (!result.success || !result.url) {
-        toast.error(
-          result.error ||
-            `${
-              fileType === "video"
-                ? "動画"
-                : fileType === "audio"
-                  ? "曲"
-                  : "画像"
-            }のアップロードに失敗しました`,
-        );
-        return null;
-      }
-
-      const uploadedUrl = result.url;
-
-      // 古いファイルを削除
-      if (currentPath) {
-        const deleteResult = await deleteFileFromR2(
-          bucketName,
-          currentPath.split("/").pop()!,
-        );
-        if (!deleteResult.success) {
-          console.error("ファイルの削除に失敗しました", deleteResult.error);
-        }
-      }
-
-      return uploadedUrl;
-    } catch (error) {
-      console.error(`${fileType} upload error:`, error);
-      return null;
+    if (!result.success || !result.url) {
+      throw new Error(
+        result.error ||
+          `${
+            fileType === "video"
+              ? "動画"
+              : fileType === "audio"
+                ? "曲"
+                : "画像"
+          }のアップロードに失敗しました`,
+      );
     }
+
+    return result.url;
   };
 
   return useMutation({
@@ -117,12 +97,10 @@ const useEditSongMutation = (editModal: EditModalHook) => {
       const { isAdmin } = await checkIsAdmin();
 
       if (!isAdmin) {
-        toast.error(ERROR_MESSAGES.ADMIN_REQUIRED);
         throw new Error(ERROR_MESSAGES.ADMIN_REQUIRED);
       }
 
       if (!id) {
-        toast.error(ERROR_MESSAGES.SONG_ID_REQUIRED);
         throw new Error(ERROR_MESSAGES.SONG_ID_REQUIRED);
       }
 
@@ -130,65 +108,121 @@ const useEditSongMutation = (editModal: EditModalHook) => {
       let updatedSongPath = currentSong.song_path;
       let updatedImagePath = currentSong.image_path;
 
-      // 動画ファイルがある場合はアップロード
-      if (videoFile) {
-        const videoPath = await handleFileUpload({
-          file: videoFile,
-          bucketName: "video",
-          fileType: "video",
-          fileNamePrefix: `video-${sanitizeTitle(title)}`,
-          currentPath: currentSong.video_path,
-        });
-        if (videoPath) updatedVideoPath = videoPath;
+      const uploadedNewFiles: Array<{
+        bucketName: "video" | "song" | "image";
+        url: string;
+      }> = [];
+      const oldFilesToDelete: Array<{
+        bucketName: "video" | "song" | "image";
+        path: string;
+      }> = [];
+
+      const rollbackNewUploads = async () => {
+        for (const item of uploadedNewFiles) {
+          const key = item.url.split("/").pop();
+          if (!key) continue;
+          try {
+            await deleteFileFromR2(item.bucketName, key);
+          } catch (rollbackError) {
+            console.error("Failed to rollback R2 upload:", rollbackError);
+          }
+        }
+      };
+
+      try {
+        if (videoFile) {
+          const videoPath = await handleFileUpload({
+            file: videoFile,
+            bucketName: "video",
+            fileType: "video",
+            fileNamePrefix: `video-${sanitizeTitle(title)}`,
+          });
+          uploadedNewFiles.push({ bucketName: "video", url: videoPath });
+          if (currentSong.video_path) {
+            oldFilesToDelete.push({
+              bucketName: "video",
+              path: currentSong.video_path,
+            });
+          }
+          updatedVideoPath = videoPath;
+        }
+
+        if (songFile) {
+          const songPath = await handleFileUpload({
+            file: songFile,
+            bucketName: "song",
+            fileType: "audio",
+            fileNamePrefix: `song-${sanitizeTitle(title)}`,
+          });
+          uploadedNewFiles.push({ bucketName: "song", url: songPath });
+          if (currentSong.song_path) {
+            oldFilesToDelete.push({
+              bucketName: "song",
+              path: currentSong.song_path,
+            });
+          }
+          updatedSongPath = songPath;
+        }
+
+        if (imageFile) {
+          const imagePath = await handleFileUpload({
+            file: imageFile,
+            bucketName: "image",
+            fileType: "image",
+            fileNamePrefix: `image-${sanitizeTitle(title)}`,
+          });
+          uploadedNewFiles.push({ bucketName: "image", url: imagePath });
+          if (currentSong.image_path) {
+            oldFilesToDelete.push({
+              bucketName: "image",
+              path: currentSong.image_path,
+            });
+          }
+          updatedImagePath = imagePath;
+        }
+
+        // データベースを更新
+        const { error } = await supabaseClient
+          .from(TABLES.SONGS)
+          .update({
+            title,
+            author,
+            lyrics,
+            genre: serializeGenres(genre),
+            video_path: updatedVideoPath,
+            song_path: updatedSongPath,
+            image_path: updatedImagePath,
+          })
+          .eq("id", id);
+
+        if (error) {
+          throw new Error(getErrorMessage(error));
+        }
+      } catch (err) {
+        await rollbackNewUploads();
+        throw err;
       }
 
-      // 音楽ファイルがある場合はアップロード
-      if (songFile) {
-        const songPath = await handleFileUpload({
-          file: songFile,
-          bucketName: "song",
-          fileType: "audio",
-          fileNamePrefix: `song-${sanitizeTitle(title)}`,
-          currentPath: currentSong.song_path,
-        });
-        if (songPath) updatedSongPath = songPath;
-      }
-
-      // 画像ファイルがある場合はアップロード
-      if (imageFile) {
-        const imagePath = await handleFileUpload({
-          file: imageFile,
-          bucketName: "image",
-          fileType: "image",
-          fileNamePrefix: `image-${sanitizeTitle(title)}`,
-          currentPath: currentSong.image_path,
-        });
-        if (imagePath) updatedImagePath = imagePath;
-      }
-
-      // データベースを更新
-      const { error } = await supabaseClient
-        .from(TABLES.SONGS)
-        .update({
-          title,
-          author,
-          lyrics,
-          genre: serializeGenres(genre),
-          video_path: updatedVideoPath,
-          song_path: updatedSongPath,
-          image_path: updatedImagePath,
-        })
-        .eq("id", id);
-
-      if (error) {
-        throw new Error(getErrorMessage(error));
+      // DB更新成功後に古いファイルを削除（非致命）
+      for (const oldFile of oldFilesToDelete) {
+        const key = oldFile.path.split("/").pop();
+        if (!key) continue;
+        try {
+          const deleteResult = await deleteFileFromR2(oldFile.bucketName, key);
+          if (!deleteResult.success) {
+            console.error("ファイルの削除に失敗しました", deleteResult.error);
+          }
+        } catch (deleteError) {
+          console.error("ファイルの削除に失敗しました", deleteError);
+        }
       }
 
       // Electron環境: ローカルDB (キャッシュ) を即座に更新
-      if (typeof window !== "undefined" && window.electron) {
+      if (electronAPI.isElectron()) {
         try {
-          await window.electron.cache.syncSongsMetadata([
+          await electronAPI.cache.syncSongsMetadata([
             {
+              ...currentSong,
               id,
               title,
               author,
@@ -197,9 +231,7 @@ const useEditSongMutation = (editModal: EditModalHook) => {
               video_path: updatedVideoPath,
               song_path: updatedSongPath,
               image_path: updatedImagePath,
-              created_at: new Date().toISOString(),
-              // 既存の他のフィールドは更新されないように、syncSongsMetadataの実装に依存するが、
-              // 基本的にメタデータのUpsertなので、必要なフィールドがあれば更新される
+              created_at: currentSong.created_at,
             },
           ]);
         } catch (e) {

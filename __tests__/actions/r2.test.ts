@@ -54,7 +54,8 @@ describe("r2 actions", () => {
       expect(result.error).toBe("ファイルとバケット名は必須です");
     });
 
-    it("should return error for invalid bucket name", async () => {
+    it("should return error for invalid bucket name without calling s3Client.send", async () => {
+      const { default: s3Client } = require("@/libs/s3");
       const formData = new FormData();
       formData.append("file", mockFile);
       formData.append("bucketName", "invalid-bucket");
@@ -62,6 +63,7 @@ describe("r2 actions", () => {
       const result = await uploadFileToR2(formData);
       expect(result.success).toBe(false);
       expect(result.error).toBe("不正なバケット名です");
+      expect(s3Client.send).not.toHaveBeenCalled();
     });
 
     it("should successfully upload file to R2", async () => {
@@ -101,6 +103,18 @@ describe("r2 actions", () => {
 
       const result = await deleteFileFromR2("song", "test.mp3");
       expect(result.success).toBe(true);
+    });
+
+    it("should reject invalid bucket name or unsafe filePath", async () => {
+      const { default: s3Client } = require("@/libs/s3");
+
+      const badBucket = await deleteFileFromR2("invalid" as any, "test.mp3");
+      expect(badBucket.success).toBe(false);
+      expect(badBucket.error).toBe("不正なバケット名です");
+
+      const badPath = await deleteFileFromR2("song", "../secret.mp3");
+      expect(badPath.success).toBe(false);
+      expect(s3Client.send).not.toHaveBeenCalled();
     });
   });
 });

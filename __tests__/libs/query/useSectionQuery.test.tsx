@@ -244,4 +244,31 @@ describe("useSectionQuery", () => {
     expect(webFn).toHaveBeenCalledTimes(1);
     expect(result.current.data).toEqual([{ id: "web-4" }]);
   });
+
+  it("Electron: networkMode未指定でもオフライン時にローカル取得がpauseされない", async () => {
+    isElectron.mockReturnValue(true);
+    const getLocal = jest.fn().mockResolvedValue([{ id: "offline-local-1" }]);
+    const webFn = jest.fn();
+
+    act(() => {
+      onlineManager.setOnline(false);
+    });
+
+    const { result } = renderHook(
+      () =>
+        useSectionQuery({
+          queryKey: ["local-default-network-mode"],
+          webFn,
+          electron: { getLocal },
+        }),
+      { wrapper: createWrapper() },
+    );
+
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
+
+    expect(getLocal).toHaveBeenCalledTimes(1);
+    expect(result.current.isPaused).toBe(false);
+    expect(result.current.data).toEqual([{ id: "offline-local-1" }]);
+    expect(webFn).not.toHaveBeenCalled();
+  });
 });

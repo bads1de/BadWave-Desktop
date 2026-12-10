@@ -238,4 +238,46 @@ describe("useBackgroundSync", () => {
       { timeout: 3000 }
     );
   });
+
+  it("songs が null のレコードを除外し、0曲プレイリストでも同期を呼び出す", async () => {
+    mockSupabaseFrom.mockImplementation((table) => {
+      if (table === "playlists") {
+        return createQueryBuilder([{ id: "p-empty", title: "Empty" }, { id: "p-null", title: "WithNull" }]);
+      }
+      if (table === "playlist_songs") {
+        // 1回目(p-empty)は空配列、2回目(p-null)はnull混在
+        if (mockSupabaseFrom.mock.calls.filter((c) => c[0] === "playlist_songs").length === 1) {
+          return createQueryBuilder([]);
+        }
+        return createQueryBuilder([
+          { id: "ps-bad", songs: null },
+          { id: "ps-ok", songs: { id: "s1", title: "Valid" } },
+        ]);
+      }
+      if (table === "liked_songs_regular") {
+        return createQueryBuilder([
+          { id: "ls-bad", songs: null },
+          { id: "ls-ok", songs: { id: "s2", title: "Valid Liked" } },
+        ]);
+      }
+      return createQueryBuilder([]);
+    });
+
+    renderHook(() => useBackgroundSync());
+
+    await waitFor(() => {
+      expect(electronAPI.cache.syncPlaylistSongs).toHaveBeenCalledWith({
+        playlistId: "p-empty",
+        songs: [],
+      });
+      expect(electronAPI.cache.syncPlaylistSongs).toHaveBeenCalledWith({
+        playlistId: "p-null",
+        songs: [{ id: "s1", title: "Valid", songType: "regular" }],
+      });
+      expect(electronAPI.cache.syncLikedSongs).toHaveBeenCalledWith({
+        userId: "test-user",
+        songs: [{ id: "s2", title: "Valid Liked", songType: "regular" }],
+      });
+    });
+  });
 });

@@ -7,7 +7,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import useUploadSongMutation from "@/hooks/mutations/useUploadSongMutation";
 import toast from "react-hot-toast";
 import { useRouter } from "next/navigation";
-import { uploadFileToR2 } from "@/actions/r2";
+import { uploadFileToR2, deleteFileFromR2 } from "@/actions/r2";
 import { checkIsAdmin } from "@/actions/checkAdmin";
 
 // モック
@@ -30,6 +30,7 @@ jest.mock("next/navigation", () => ({
 
 jest.mock("@/actions/r2", () => ({
   uploadFileToR2: jest.fn(),
+  deleteFileFromR2: jest.fn().mockResolvedValue({ success: true }),
 }));
 
 jest.mock("@/actions/checkAdmin", () => ({
@@ -144,5 +145,67 @@ describe("useUploadSongMutation", () => {
 
     expect(toast.error).toHaveBeenCalledWith("Upload Failed");
     expect(mockFrom).not.toHaveBeenCalled();
+  });
+
+  it("画像アップロード失敗時は先行アップロードした曲をR2からロールバック削除する", async () => {
+    (checkIsAdmin as jest.Mock).mockResolvedValue({ isAdmin: true });
+    (uploadFileToR2 as jest.Mock)
+      .mockResolvedValueOnce({ success: true, url: "https://cdn.example/song-1.mp3" })
+      .mockResolvedValueOnce({ success: false, error: "Image Upload Failed" });
+    (deleteFileFromR2 as jest.Mock).mockResolvedValue({ success: true });
+
+    const { result } = renderHook(() => useUploadSongMutation({ onClose: mockOnClose }), {
+      wrapper: createWrapper(),
+    });
+
+    await act(async () => {
+      await result.current
+        .mutateAsync({
+          title: "Test Song",
+          author: "Test Artist",
+          lyrics: "",
+          genre: [],
+          songFile: new File([""], "song.mp3", { type: "audio/mpeg" }),
+          imageFile: new File([""], "image.jpg", { type: "image/jpeg" }),
+        })
+        .catch(() => {});
+    });
+
+    expect(deleteFileFromR2).toHaveBeenCalledWith("song", "song-1.mp3");
+    expect(mockFrom).not.toHaveBeenCalled();
+    expect(toast.error).toHaveBeenCalledTimes(1);
+    expect(toast.error).toHaveBeenCalledWith("Image Upload Failed");
+  });
+
+  it("DB登録失敗時はアップロード済みの曲と画像をR2からロールバック削除しtoastは1回のみ", async () => {
+    (checkIsAdmin as jest.Mock).mockResolvedValue({ isAdmin: true });
+    (uploadFileToR2 as jest.Mock)
+      .mockResolvedValueOnce({ success: true, url: "https://cdn.example/song-1.mp3" })
+      .mockResolvedValueOnce({ success: true, url: "https://cdn.example/image-1.jpg" });
+    (deleteFileFromR2 as jest.Mock).mockResolvedValue({ success: true });
+    mockFrom.mockReturnValue({
+      insert: jest.fn().mockResolvedValue({ error: { message: "Insert failed" } }),
+    });
+
+    const { result } = renderHook(() => useUploadSongMutation({ onClose: mockOnClose }), {
+      wrapper: createWrapper(),
+    });
+
+    await act(async () => {
+      await result.current
+        .mutateAsync({
+          title: "Test Song",
+          author: "Test Artist",
+          lyrics: "",
+          genre: [],
+          songFile: new File([""], "song.mp3", { type: "audio/mpeg" }),
+          imageFile: new File([""], "image.jpg", { type: "image/jpeg" }),
+        })
+        .catch(() => {});
+    });
+
+    expect(deleteFileFromR2).toHaveBeenCalledWith("song", "song-1.mp3");
+    expect(deleteFileFromR2).toHaveBeenCalledWith("image", "image-1.jpg");
+    expect(toast.error).toHaveBeenCalledTimes(1);
   });
 });

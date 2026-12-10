@@ -43,6 +43,7 @@ const useGetSavedLibraryInfo = () => {
     },
     staleTime: CACHE_CONFIG.staleTime,
     gcTime: CACHE_CONFIG.gcTime,
+    networkMode: "always",
   });
 
   return {

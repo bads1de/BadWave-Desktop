@@ -1,5 +1,6 @@
 "use client";
 
+import { onlineManager } from "@tanstack/react-query";
 import { Song, PaginatedSongsResult } from "@/types";
 import { CACHED_QUERIES, TABLES } from "@/constants";
 import { createClient } from "@/libs/supabase/client";
@@ -42,6 +43,10 @@ const useGetAllSongsPaginated = (page: number = 0, pageSize: number = 24) => {
           electronAPI.cache.getSongsPaginated(offset, pageSize),
           electronAPI.cache.getSongsTotalCount(),
         ]);
+
+        if (totalCount === 0 && onlineManager.isOnline()) {
+          return null;
+        }
 
         return {
           songs: (songs as Song[]) || [],

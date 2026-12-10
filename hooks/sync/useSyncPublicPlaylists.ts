@@ -4,6 +4,7 @@ import { electronAPI } from "@/libs/electron/index";
 import { useQueryClient } from "@tanstack/react-query";
 import { CACHED_QUERIES, TABLES } from "@/constants";
 import { useSyncBase } from "./useSyncBase";
+import { assertSyncResult } from "./assertSyncResult";
 import { getErrorMessage } from "@/libs/utils/error";
 
 /**
@@ -29,11 +30,11 @@ export const useSyncPublicPlaylists = (
     if (!data) return { success: true as const, count: 0 };
 
     // 1. プレイリストメタデータを保存
-    await electronAPI.cache.syncPlaylists(data);
+    assertSyncResult(await electronAPI.cache.syncPlaylists(data));
 
     // 2. セクション順序を保存
     const cacheKey = "home_public_playlists";
-    await electronAPI.cache.syncSection({ key: cacheKey, data });
+    assertSyncResult(await electronAPI.cache.syncSection({ key: cacheKey, data }));
 
     // キャッシュ無効化
     await queryClient.invalidateQueries({

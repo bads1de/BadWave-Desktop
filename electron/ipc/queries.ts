@@ -26,6 +26,20 @@ import {
 } from "../lib/ipc-validate";
 import { getDb } from "../db/client";
 
+const QUERY_BATCH_SIZE = 500;
+
+async function fetchInChunks<Row>(
+  ids: string[],
+  fetchBatch: (batchIds: string[]) => Promise<Row[]>,
+): Promise<Row[]> {
+  const results: Row[] = [];
+  for (let i = 0; i < ids.length; i += QUERY_BATCH_SIZE) {
+    const batch = ids.slice(i, i + QUERY_BATCH_SIZE);
+    results.push(...(await fetchBatch(batch)));
+  }
+  return results;
+}
+
 export function setupQueryHandlers() {
   const db = getDb();
 
@@ -36,10 +50,7 @@ export function setupQueryHandlers() {
       const results = await db
         .select()
         .from(likedSongs)
-        .leftJoin(
-          songs,
-          sql`CAST(${likedSongs.songId} AS TEXT) = CAST(${songs.id} AS TEXT)`
-        )
+        .leftJoin(songs, eq(likedSongs.songId, songs.id))
         .where(eq(likedSongs.userId, String(userId)));
 
       return results.map((row) => {
@@ -78,10 +89,7 @@ export function setupQueryHandlers() {
       const results = await db
         .select()
         .from(playlistSongs)
-        .leftJoin(
-          songs,
-          sql`CAST(${playlistSongs.songId} AS TEXT) = CAST(${songs.id} AS TEXT)`
-        )
+        .leftJoin(songs, eq(playlistSongs.songId, songs.id))
         .where(eq(playlistSongs.playlistId, normalizeId(playlistId)));
 
       return results.map((row) => {
@@ -117,28 +125,25 @@ export function setupQueryHandlers() {
       const idMap = new Map<string, SectionItem>();
 
       if (type === "spotlights") {
-        const rows = await db
-          .select()
-          .from(spotlights)
-          .where(inArray(spotlights.id, itemIds));
+        const rows = await fetchInChunks(itemIds, (batch) =>
+          db.select().from(spotlights).where(inArray(spotlights.id, batch)),
+        );
 
         for (const row of rows) {
           idMap.set(row.id, mapDbSpotlightToResponse(row));
         }
       } else if (type === "playlists") {
-        const rows = await db
-          .select()
-          .from(playlists)
-          .where(inArray(playlists.id, itemIds));
+        const rows = await fetchInChunks(itemIds, (batch) =>
+          db.select().from(playlists).where(inArray(playlists.id, batch)),
+        );
 
         for (const row of rows) {
           idMap.set(row.id, mapDbPlaylistToResponse(row));
         }
       } else {
-        const rows = await db
-          .select()
-          .from(songs)
-          .where(inArray(songs.id, itemIds));
+        const rows = await fetchInChunks(itemIds, (batch) =>
+          db.select().from(songs).where(inArray(songs.id, batch)),
+        );
 
         for (const row of rows) {
           idMap.set(row.id, mapDbSongToResponse(row));

@@ -6,6 +6,7 @@ import { Playlist } from "@/types";
 import { useQueryClient } from "@tanstack/react-query";
 import { CACHED_QUERIES, TABLES } from "@/constants";
 import { useSyncBase } from "./useSyncBase";
+import { assertSyncResult } from "./assertSyncResult";
 import { getErrorMessage } from "@/libs/utils/error";
 
 /**
@@ -36,7 +37,7 @@ export const useSyncPlaylists = (options?: { autoSync?: boolean }) => {
 
     if (!data) return { success: true as const, count: 0 };
 
-    await electronAPI.cache.syncPlaylists(data as Playlist[]);
+    assertSyncResult(await electronAPI.cache.syncPlaylists(data as Playlist[]));
 
     // キャッシュを無効化してUIを更新
     await queryClient.invalidateQueries({

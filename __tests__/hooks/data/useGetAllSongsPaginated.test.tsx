@@ -1,7 +1,12 @@
-import { renderHook, waitFor } from "@testing-library/react";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { renderHook, waitFor, act } from "@testing-library/react";
+import {
+  QueryClient,
+  QueryClientProvider,
+  onlineManager,
+} from "@tanstack/react-query";
 import useGetAllSongsPaginated from "@/hooks/data/useGetAllSongsPaginated";
 import { electronAPI } from "@/libs/electron";
+import { createClient } from "@/libs/supabase/client";
 import React from "react";
 
 // モック
@@ -120,5 +125,74 @@ describe("useGetAllSongsPaginated", () => {
     expect(result.current.songs).toEqual([]);
     expect(result.current.totalCount).toBe(0);
     expect(result.current.totalPages).toBe(0);
+  });
+
+  it("Electron環境でローカルDBが0件かつオンライン時はSupabaseへフォールバックする", async () => {
+    (mockElectronAPI.isElectron as jest.Mock).mockReturnValue(true);
+    (mockElectronAPI.cache.getSongsPaginated as jest.Mock).mockResolvedValue([]);
+    (mockElectronAPI.cache.getSongsTotalCount as jest.Mock).mockResolvedValue(0);
+
+    (createClient as jest.Mock).mockReturnValue({
+      from: jest.fn((_table: string) => ({
+        select: jest.fn((_cols: string, opts?: { count?: string; head?: boolean }) => {
+          if (opts?.head) {
+            return Promise.resolve({ count: 1, error: null });
+          }
+          return {
+            order: jest.fn(() => ({
+              range: jest.fn(() =>
+                Promise.resolve({
+                  data: [{ id: 10, title: "Web Song", author: "Artist" }],
+                  error: null,
+                }),
+              ),
+            })),
+          };
+        }),
+      })),
+    });
+
+    act(() => {
+      onlineManager.setOnline(true);
+    });
+
+    const { result } = renderHook(() => useGetAllSongsPaginated(0, 24), {
+      wrapper: createTestWrapper(),
+    });
+
+    await waitFor(() => {
+      expect(result.current.songs).toHaveLength(1);
+    });
+    expect(result.current.songs[0].id).toBe("10");
+    expect(result.current.totalCount).toBe(1);
+  });
+
+  it("Electron環境でローカルDBが0件かつオフライン時は空配列を返す", async () => {
+    (mockElectronAPI.isElectron as jest.Mock).mockReturnValue(true);
+    (mockElectronAPI.cache.getSongsPaginated as jest.Mock).mockResolvedValue([]);
+    (mockElectronAPI.cache.getSongsTotalCount as jest.Mock).mockResolvedValue(0);
+
+    const mockFromSpy = jest.fn();
+    (createClient as jest.Mock).mockReturnValue({ from: mockFromSpy });
+
+    act(() => {
+      onlineManager.setOnline(false);
+    });
+
+    const { result } = renderHook(() => useGetAllSongsPaginated(0, 24), {
+      wrapper: createTestWrapper(),
+    });
+
+    await waitFor(() => {
+      expect(result.current.isLoading).toBe(false);
+    });
+
+    expect(result.current.songs).toEqual([]);
+    expect(result.current.totalCount).toBe(0);
+    expect(mockFromSpy).not.toHaveBeenCalled();
+
+    act(() => {
+      onlineManager.setOnline(true);
+    });
   });
 });

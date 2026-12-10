@@ -15,6 +15,30 @@ import { getErrorMessage } from "../electron/lib/error";
  */
 export type BucketName = "spotlight" | "song" | "image" | "video" | "pulse";
 
+const BUCKET_URL_MAP: Record<BucketName, () => string | undefined> = {
+  spotlight: () => process.env.R2_SPOTLIGHT_URL,
+  song: () => process.env.R2_SONG_URL,
+  image: () => process.env.R2_IMAGE_URL,
+  video: () => process.env.R2_VIDEO_URL,
+  pulse: () => process.env.R2_PULSE_URL,
+};
+
+function getBucketBaseUrl(bucketName: string | null | undefined): string | null {
+  if (!bucketName || !Object.prototype.hasOwnProperty.call(BUCKET_URL_MAP, bucketName)) {
+    return null;
+  }
+  return BUCKET_URL_MAP[bucketName as BucketName]() ?? "";
+}
+
+function isSafeObjectKey(filePath: string): boolean {
+  return (
+    filePath.length > 0 &&
+    !filePath.includes("..") &&
+    !filePath.includes("/") &&
+    !filePath.includes("\\")
+  );
+}
+
 /**
  * アップロード結果
  */
@@ -61,6 +85,14 @@ export async function uploadFileToR2(
       };
     }
 
+    const baseUrl = getBucketBaseUrl(bucketName);
+    if (baseUrl === null) {
+      return {
+        success: false,
+        error: "不正なバケット名です",
+      };
+    }
+
     const maxSize = 50 * 1024 * 1024; // 50MB
 
     if (file.size > maxSize) {
@@ -96,33 +128,9 @@ export async function uploadFileToR2(
 
     await s3Client.send(command);
 
-    let url: string;
-    switch (bucketName) {
-      case "spotlight":
-        url = `${process.env.R2_SPOTLIGHT_URL}/${fileName}`;
-        break;
-      case "song":
-        url = `${process.env.R2_SONG_URL}/${fileName}`;
-        break;
-      case "image":
-        url = `${process.env.R2_IMAGE_URL}/${fileName}`;
-        break;
-      case "video":
-        url = `${process.env.R2_VIDEO_URL}/${fileName}`;
-        break;
-      case "pulse":
-        url = `${process.env.R2_PULSE_URL}/${fileName}`;
-        break;
-      default:
-        return {
-          success: false,
-          error: "不正なバケット名です",
-        };
-    }
-
     return {
       success: true,
-      url,
+      url: `${baseUrl}/${fileName}`,
     };
   } catch (error: unknown) {
     console.error("R2 upload error:", error);
@@ -157,6 +165,20 @@ export async function deleteFileFromR2(
       return {
         success: false,
         error: "バケット名とファイルパスは必須です",
+      };
+    }
+
+    if (getBucketBaseUrl(bucketName) === null) {
+      return {
+        success: false,
+        error: "不正なバケット名です",
+      };
+    }
+
+    if (!isSafeObjectKey(filePath)) {
+      return {
+        success: false,
+        error: "不正なファイルパスです",
       };
     }
 

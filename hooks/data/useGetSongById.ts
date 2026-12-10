@@ -10,7 +10,7 @@ import {
 import toast from "react-hot-toast";
 import { CACHE_CONFIG, CACHED_QUERIES, TABLES } from "@/constants";
 import { getErrorMessage } from "@/libs/utils/error";
-import { useEffect, useState, useRef } from "react";
+import { useEffect, useRef } from "react";
 import { useNetworkStatus } from "@/hooks/utils/useNetworkStatus";
 
 /** 指定IDの曲を取得する (ローカルキャッシュ優先、オフライン時はpause) */
@@ -82,63 +82,43 @@ const useGetSongById = (id?: string | number) => {
       }
 
       // songs.id は Supabase では数値で返るため文字列に揃える
-      return data ? ({ ...data, id: String(data.id) } as Song) : null;
+      if (!data) {
+        return null;
+      }
+
+      const normalizedSong = { ...data, id: String(data.id) } as Song;
+
+      if (electronAPI.isElectron()) {
+        try {
+          const { isDownloaded, localPath, localImagePath } =
+            await electronAPI.offline.checkStatus(normalizedSong.id);
+          if (isDownloaded && localPath) {
+            return {
+              ...normalizedSong,
+              song_path: localPath,
+              image_path: localImagePath
+                ? toFileUrl(localImagePath) || normalizedSong.image_path
+                : normalizedSong.image_path,
+              is_downloaded: true,
+              local_song_path: localPath,
+              local_image_path: localImagePath,
+            };
+          }
+        } catch (e) {
+          console.error("Failed to check local file:", e);
+        }
+      }
+
+      return normalizedSong;
     },
     staleTime: CACHE_CONFIG.staleTime,
     gcTime: CACHE_CONFIG.gcTime,
+    networkMode: "always",
     // IDが有効でローカル曲でない場合に有効化
-    // オフライン時もクエリは有効だが、networkMode: offlineFirst により
-    // キャッシュがあればそれを使い、なければ pause される
     enabled: !!normalizedId && !isLocalSongId(normalizedId),
     placeholderData: keepPreviousData,
     retry: false,
   });
-
-  // ローカルファイルの確認とパスの差し替え
-  const [finalSong, setFinalSong] = useState<Song | null | undefined>(song);
-
-  useEffect(() => {
-    let isMounted = true;
-
-    const checkLocalFile = async () => {
-      if (!song || !electronAPI.isElectron()) {
-        if (isMounted) setFinalSong(song ?? undefined);
-        return;
-      }
-
-      try {
-        const { isDownloaded, localPath, localImagePath } =
-          await electronAPI.offline.checkStatus(song.id);
-
-        if (isDownloaded && localPath) {
-          if (isMounted) {
-            const localImageUrl = localImagePath
-              ? toFileUrl(localImagePath) || song.image_path
-              : song.image_path;
-            setFinalSong({
-              ...song,
-              song_path: localPath,
-              image_path: localImageUrl,
-              is_downloaded: true,
-              local_song_path: localPath,
-              local_image_path: localImagePath,
-            });
-          }
-        } else {
-          if (isMounted) setFinalSong(song);
-        }
-      } catch (e) {
-        console.error("Failed to check local file:", e);
-        if (isMounted) setFinalSong(song);
-      }
-    };
-
-    checkLocalFile();
-
-    return () => {
-      isMounted = false;
-    };
-  }, [song]);
 
   const isPaused = fetchStatus === "paused";
 
@@ -160,7 +140,7 @@ const useGetSongById = (id?: string | number) => {
     }
   }, [error, isPaused, isOnline]);
 
-  return { isLoading, song: finalSong, isPaused };
+  return { isLoading, song, isPaused };
 };
 
 export default useGetSongById;

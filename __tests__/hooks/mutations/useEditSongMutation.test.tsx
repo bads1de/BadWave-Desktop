@@ -151,4 +151,118 @@ describe("useEditSongMutation", () => {
 
     expect(toast.error).toHaveBeenCalledWith("管理者権限が必要です");
   });
+
+  it("アップロード失敗時は例外を投げ、新規アップロードをロールバックし古いファイルは消さない", async () => {
+    (checkIsAdmin as jest.Mock).mockResolvedValue({ isAdmin: true });
+    (uploadFileToR2 as jest.Mock)
+      .mockResolvedValueOnce({ success: true, url: "https://cdn.example/new-song.mp3" })
+      .mockResolvedValueOnce({ success: false, error: "Image Upload Error" });
+    (deleteFileFromR2 as jest.Mock).mockResolvedValue({ success: true });
+
+    const { result } = renderHook(() => useEditSongMutation({ onClose: mockOnClose }), {
+      wrapper: createWrapper(),
+    });
+
+    await act(async () => {
+      try {
+        await result.current.mutateAsync({
+          id: "song-1",
+          title: "New Title",
+          author: "New Artist",
+          genre: ["Pop"],
+          songFile: new File([""], "song.mp3", { type: "audio/mpeg" }),
+          imageFile: new File([""], "img.jpg", { type: "image/jpeg" }),
+          currentSong,
+        });
+      } catch (e) {}
+    });
+
+    expect(deleteFileFromR2).toHaveBeenCalledWith("song", "new-song.mp3");
+    expect(deleteFileFromR2).not.toHaveBeenCalledWith("song", "old-song.mp3");
+    expect(mockFrom).not.toHaveBeenCalled();
+    expect(toast.error).toHaveBeenCalledTimes(1);
+    expect(toast.error).toHaveBeenCalledWith("Image Upload Error");
+  });
+
+  it("DB更新失敗時は新規アップロードをロールバックし古いファイルは消さない", async () => {
+    (checkIsAdmin as jest.Mock).mockResolvedValue({ isAdmin: true });
+    (uploadFileToR2 as jest.Mock).mockResolvedValueOnce({
+      success: true,
+      url: "https://cdn.example/new-image.jpg",
+    });
+    (deleteFileFromR2 as jest.Mock).mockResolvedValue({ success: true });
+
+    const mockUpdate = jest.fn().mockReturnThis();
+    const mockEq = jest.fn().mockResolvedValue({ error: { message: "DB Update Failed" } });
+    mockFrom.mockReturnValue({ update: mockUpdate });
+    mockUpdate.mockReturnValue({ eq: mockEq });
+
+    const { result } = renderHook(() => useEditSongMutation({ onClose: mockOnClose }), {
+      wrapper: createWrapper(),
+    });
+
+    await act(async () => {
+      try {
+        await result.current.mutateAsync({
+          id: "song-1",
+          title: "New Title",
+          author: "New Artist",
+          genre: ["Pop"],
+          imageFile: new File([""], "img.jpg", { type: "image/jpeg" }),
+          currentSong,
+        });
+      } catch (e) {}
+    });
+
+    expect(deleteFileFromR2).toHaveBeenCalledWith("image", "new-image.jpg");
+    expect(deleteFileFromR2).not.toHaveBeenCalledWith("image", "old-image.jpg");
+    expect(toast.error).toHaveBeenCalledTimes(1);
+  });
+
+  it("Electron環境でのローカルキャッシュ更新時に duration や統計情報と created_at を保持する", async () => {
+    (checkIsAdmin as jest.Mock).mockResolvedValue({ isAdmin: true });
+    const mockUpdate = jest.fn().mockReturnThis();
+    const mockEq = jest.fn().mockResolvedValue({ error: null });
+    mockFrom.mockReturnValue({ update: mockUpdate });
+    mockUpdate.mockReturnValue({ eq: mockEq });
+
+    const prevIsElectron = window.electron.appInfo.isElectron;
+    window.electron.appInfo.isElectron = true;
+    const syncSpy = jest.spyOn(window.electron.cache, "syncSongsMetadata").mockResolvedValue({ success: true } as any);
+
+    const richSong: Song = {
+      ...currentSong,
+      duration: 245,
+      count: "42",
+      like_count: "12",
+      created_at: "2025-01-01T00:00:00.000Z",
+    };
+
+    const { result } = renderHook(() => useEditSongMutation({ onClose: mockOnClose }), {
+      wrapper: createWrapper(),
+    });
+
+    await act(async () => {
+      await result.current.mutateAsync({
+        id: "song-1",
+        title: "New Title",
+        author: "New Artist",
+        genre: ["Rock"],
+        currentSong: richSong,
+      });
+    });
+
+    expect(syncSpy).toHaveBeenCalledWith([
+      expect.objectContaining({
+        id: "song-1",
+        duration: 245,
+        count: "42",
+        like_count: "12",
+        user_id: "user-1",
+        created_at: "2025-01-01T00:00:00.000Z",
+      }),
+    ]);
+    syncSpy.mockRestore();
+    window.electron.appInfo.isElectron = prevIsElectron;
+  });
 });
