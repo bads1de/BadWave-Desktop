@@ -17,6 +17,7 @@ jest.mock("@tanstack/react-query", () => ({
 jest.mock("@/constants", () => ({
   CACHE_CONFIG: { staleTime: 60000, gcTime: 300000 },
   CACHED_QUERIES: { userDetails: "user-details" },
+  TABLES: { USERS: "users" },
 }));
 
 const mockSubscribe = jest.fn().mockReturnValue({ unsubscribe: jest.fn() });
@@ -32,7 +33,9 @@ describe("useUser", () => {
     },
     from: jest.fn().mockReturnThis(),
     select: jest.fn().mockReturnThis(),
-    single: jest.fn(),
+    eq: jest.fn().mockReturnThis(),
+    single: jest.fn().mockResolvedValue({ data: null, error: null }),
+    maybeSingle: jest.fn().mockResolvedValue({ data: null, error: null }),
   };
 
   beforeEach(() => {
@@ -81,6 +84,44 @@ describe("useUser", () => {
     });
     expect(result.current.user).toEqual(mockUser);
     expect(result.current.accessToken).toBe("token-123");
+
+    const { useQuery } = require("@tanstack/react-query");
+    const lastCall = (useQuery as jest.Mock).mock.calls.at(-1)?.[0];
+    await act(async () => {
+      await lastCall.queryFn();
+    });
+    expect(mockSupabase.eq).toHaveBeenCalledWith("id", "user-1");
+  });
+
+  it("should only clear cached user on SIGNED_OUT auth event", async () => {
+    (electronAPI.isElectron as jest.Mock).mockReturnValue(true);
+    let authCb: ((event: string, session: any) => void) | undefined;
+    mockSupabase.auth.onAuthStateChange.mockImplementation((cb) => {
+      authCb = cb;
+      return mockAuthStateChange;
+    });
+    const clearSpy = jest.fn().mockResolvedValue({ success: true });
+    electronAPI.auth = {
+      getCachedUser: jest.fn().mockResolvedValue(null),
+      saveCachedUser: jest.fn().mockResolvedValue({ success: true }),
+      clearCachedUser: clearSpy,
+    };
+
+    const wrapper = ({ children }: { children: React.ReactNode }) => (
+      <MyUserContextProvider>{children}</MyUserContextProvider>
+    );
+    const { result } = renderHook(() => useUser(), { wrapper });
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
+
+    act(() => {
+      authCb?.("INITIAL_SESSION", null);
+    });
+    expect(clearSpy).not.toHaveBeenCalled();
+
+    act(() => {
+      authCb?.("SIGNED_OUT", null);
+    });
+    expect(clearSpy).toHaveBeenCalledTimes(1);
   });
 
   it("should restore cached user in Electron environment", async () => {

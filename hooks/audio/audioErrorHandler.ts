@@ -15,6 +15,14 @@ interface AudioErrorHandlerOptions {
 export function createAudioErrorHandler(options: AudioErrorHandlerOptions) {
   const { maxConsecutiveErrors, skipDelayMs, setIsPlaying, onPlayNext } = options;
   let consecutiveErrors = 0;
+  let skipTimerId: ReturnType<typeof setTimeout> | null = null;
+
+  const clearPendingSkip = () => {
+    if (skipTimerId !== null) {
+      clearTimeout(skipTimerId);
+      skipTimerId = null;
+    }
+  };
 
   return {
     handleError() {
@@ -23,7 +31,9 @@ export function createAudioErrorHandler(options: AudioErrorHandlerOptions) {
 
       if (consecutiveErrors < maxConsecutiveErrors) {
         // まだ閾値未満 → 次曲にスキップ
-        setTimeout(() => {
+        clearPendingSkip();
+        skipTimerId = setTimeout(() => {
+          skipTimerId = null;
           onPlayNext();
         }, skipDelayMs);
       } else {
@@ -41,6 +51,11 @@ export function createAudioErrorHandler(options: AudioErrorHandlerOptions) {
 
     resetErrors() {
       consecutiveErrors = 0;
+      clearPendingSkip();
+    },
+
+    cleanup() {
+      clearPendingSkip();
     },
 
     getErrorCount() {

@@ -91,4 +91,16 @@ describe("createAudioErrorHandler", () => {
     errorHandler.handleError();
     expect(errorHandler.getErrorCount()).toBe(2);
   });
+
+  it("should clear pending skip timer on resetErrors and cleanup", () => {
+    errorHandler.handleError();
+    errorHandler.resetErrors();
+    jest.advanceTimersByTime(500);
+    expect(onPlayNext).not.toHaveBeenCalled();
+
+    errorHandler.handleError();
+    (errorHandler as any).cleanup();
+    jest.advanceTimersByTime(500);
+    expect(onPlayNext).not.toHaveBeenCalled();
+  });
 });

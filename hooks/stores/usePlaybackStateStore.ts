@@ -78,6 +78,12 @@ const usePlaybackStateStore = create<PlaybackStateStore>()(
     }),
     {
       name: "badwave-playback-state",
+      partialize: (state) => ({
+        songId: state.songId,
+        position: state.position,
+        playlist: state.playlist,
+        timestamp: state.timestamp,
+      }),
       onRehydrateStorage: () => (state) => {
         if (state) {
           const isExpired = Date.now() - state.timestamp > EXPIRATION_MS;

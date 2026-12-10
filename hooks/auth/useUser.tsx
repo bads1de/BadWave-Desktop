@@ -4,7 +4,7 @@
  * オフライン対応: Electron環境ではローカルにキャッシュされたユーザー情報を使用
  */
 
-import React, { useEffect, useState, createContext, useContext } from "react";
+import React, { useEffect, useState, useMemo, createContext, useContext } from "react";
 import { UserDetails } from "@/types";
 import { User, Session } from "@supabase/supabase-js";
 import { createClient } from "@/libs/supabase/client";
@@ -29,7 +29,7 @@ export interface Props {
 }
 
 export const MyUserContextProvider = (props: Props) => {
-  const supabase = createClient();
+  const [supabase] = useState(() => createClient());
   const [session, setSession] = useState<Session | null>(null);
   const [user, setUser] = useState<User | null>(null);
   const [isSessionLoading, setIsSessionLoading] = useState(true);
@@ -40,11 +40,14 @@ export const MyUserContextProvider = (props: Props) => {
    * キャッシュからの復元を最優先し、その後最新の状態を確認
    */
   useEffect(() => {
+    let cancelled = false;
+
     const initializeSession = async () => {
       // 1. まず Electron キャッシュからユーザーを復元 (最優先)
       if (electronAPI.isElectron() && isInitialized) {
         try {
           const cachedUser = await electronAPI.auth.getCachedUser();
+          if (cancelled) return;
           if (cachedUser) {
             const partialUser = {
               id: cachedUser.id,
@@ -64,6 +67,7 @@ export const MyUserContextProvider = (props: Props) => {
       if (isOnline && isInitialized) {
         try {
           const { data } = await supabase.auth.getSession();
+          if (cancelled) return;
           const session = data.session;
           setSession(session);
           setUser(session?.user ?? null);
@@ -80,10 +84,14 @@ export const MyUserContextProvider = (props: Props) => {
         } catch (e) {
           console.error("Failed to get session:", e);
         } finally {
-          setIsSessionLoading(false);
+          if (!cancelled) {
+            setIsSessionLoading(false);
+          }
         }
       } else if (!isOnline && isInitialized) {
-        setIsSessionLoading(false);
+        if (!cancelled) {
+          setIsSessionLoading(false);
+        }
       }
     };
 
@@ -92,6 +100,7 @@ export const MyUserContextProvider = (props: Props) => {
     const {
       data: { subscription },
     } = supabase.auth.onAuthStateChange((_event, session) => {
+      if (cancelled) return;
       setSession(session);
       setUser(session?.user ?? null);
 
@@ -104,12 +113,13 @@ export const MyUserContextProvider = (props: Props) => {
         });
       }
 
-      if (!session && electronAPI.isElectron()) {
+      if (_event === "SIGNED_OUT" && electronAPI.isElectron()) {
         electronAPI.auth.clearCachedUser();
       }
     });
 
     return () => {
+      cancelled = true;
       subscription.unsubscribe();
     };
   }, [supabase, isOnline, isInitialized]);
@@ -117,12 +127,16 @@ export const MyUserContextProvider = (props: Props) => {
   /**
    * ユーザー詳細情報をデータベースから取得するクエリ
    */
-  const { data: userDetails, isLoading: isLoadingUserDetails } = useQuery({
+  const { data: userDetails } = useQuery({
     queryKey: [CACHED_QUERIES.userDetails, user?.id],
     queryFn: async () => {
       if (!user) return null;
 
-      const { data, error } = await supabase.from(TABLES.USERS).select("*").maybeSingle();
+      const { data, error } = await supabase
+        .from(TABLES.USERS)
+        .select("*")
+        .eq("id", user.id)
+        .maybeSingle();
 
       if (error) {
         // オフラインなどで取得できない場合は null を返す（エラーを投げるとリトライが走る）
@@ -136,13 +150,16 @@ export const MyUserContextProvider = (props: Props) => {
     gcTime: CACHE_CONFIG.gcTime,
   });
 
-  const value = {
-    accessToken: session?.access_token ?? null,
-    user,
-    userDetails: userDetails ?? null,
-    // userDetails のロードは UI をブロックしないように isLoading から外す
-    isLoading: isSessionLoading,
-  };
+  const value = useMemo(
+    () => ({
+      accessToken: session?.access_token ?? null,
+      user,
+      userDetails: userDetails ?? null,
+      // userDetails のロードは UI をブロックしないように isLoading から外す
+      isLoading: isSessionLoading,
+    }),
+    [session?.access_token, user, userDetails, isSessionLoading],
+  );
 
   return <UserContext.Provider value={value} {...props} />;
 };

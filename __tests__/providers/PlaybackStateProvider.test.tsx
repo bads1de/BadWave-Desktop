@@ -33,18 +33,24 @@ describe("PlaybackStateProvider", () => {
     const playerState = {
       setIds: mockSetIds,
       setId: mockSetId,
+      hasHydrated: true,
       localSongs: new Map<string, string>(),
     };
 
-    (usePlayer as unknown as jest.Mock).mockReturnValue(playerState);
+    (usePlayer as unknown as jest.Mock).mockImplementation((selector?: (s: any) => any) =>
+      selector ? selector(playerState) : playerState,
+    );
     (usePlayer as any).getState.mockReturnValue(playerState);
 
-    (usePlaybackStateStore as unknown as jest.Mock).mockReturnValue({
+    const playbackState = {
       songId: "song-1",
       playlist: ["song-1", "song-2"],
       hasHydrated: true,
       setIsRestoring: mockSetIsRestoring,
-    });
+    };
+    (usePlaybackStateStore as unknown as jest.Mock).mockImplementation((selector?: (s: any) => any) =>
+      selector ? selector(playbackState) : playbackState,
+    );
   });
 
   it("should restore playback state when hydrated and songId exists", async () => {
@@ -62,12 +68,36 @@ describe("PlaybackStateProvider", () => {
   });
 
   it("should not restore if not hydrated", () => {
-    (usePlaybackStateStore as unknown as jest.Mock).mockReturnValue({
+    const playbackState = {
       songId: "song-1",
       playlist: ["song-1", "song-2"],
       hasHydrated: false,
       setIsRestoring: mockSetIsRestoring,
-    });
+    };
+    (usePlaybackStateStore as unknown as jest.Mock).mockImplementation((selector?: (s: any) => any) =>
+      selector ? selector(playbackState) : playbackState,
+    );
+
+    render(
+      <PlaybackStateProvider>
+        <div>Child</div>
+      </PlaybackStateProvider>
+    );
+
+    expect(mockSetId).not.toHaveBeenCalled();
+  });
+
+  it("should not restore until usePlayer is hydrated", () => {
+    const playerState = {
+      setIds: mockSetIds,
+      setId: mockSetId,
+      hasHydrated: false,
+      localSongs: new Map<string, string>(),
+    };
+    (usePlayer as unknown as jest.Mock).mockImplementation((selector?: (s: any) => any) =>
+      selector ? selector(playerState) : playerState,
+    );
+    (usePlayer as any).getState.mockReturnValue(playerState);
 
     render(
       <PlaybackStateProvider>
@@ -79,12 +109,15 @@ describe("PlaybackStateProvider", () => {
   });
 
   it("should not restore if no saved songId", () => {
-    (usePlaybackStateStore as unknown as jest.Mock).mockReturnValue({
+    const playbackState = {
       songId: null,
       playlist: [],
       hasHydrated: true,
       setIsRestoring: mockSetIsRestoring,
-    });
+    };
+    (usePlaybackStateStore as unknown as jest.Mock).mockImplementation((selector?: (s: any) => any) =>
+      selector ? selector(playbackState) : playbackState,
+    );
 
     render(
       <PlaybackStateProvider>

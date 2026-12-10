@@ -15,8 +15,16 @@ jest.mock("electron", () => ({
   session: {
     defaultSession: {
       enableNetworkEmulation: jest.fn(),
+      webRequest: {
+        onBeforeRequest: jest.fn(),
+      },
     },
   },
+}));
+
+const mockSendToMainWindow = jest.fn();
+jest.mock("@/electron/lib/window-manager", () => ({
+  sendToMainWindow: (...args: any[]) => mockSendToMainWindow(...args),
 }));
 
 const mockStore = {
@@ -93,6 +101,11 @@ describe("IPC: Settings", () => {
       expect(require("electron").session.defaultSession.enableNetworkEmulation).toHaveBeenCalledWith({
         offline: true,
       });
+      expect(require("electron").session.defaultSession.webRequest.onBeforeRequest).toHaveBeenCalledWith(
+        { urls: ["*://*/*"] },
+        expect.any(Function),
+      );
+      expect(mockSendToMainWindow).toHaveBeenCalledWith("offline-simulation-changed", true);
 
       // true -> false
       result = await invoke("toggle-offline-simulation");
@@ -100,6 +113,11 @@ describe("IPC: Settings", () => {
       expect(require("electron").session.defaultSession.enableNetworkEmulation).toHaveBeenCalledWith({
         offline: false,
       });
+      expect(require("electron").session.defaultSession.webRequest.onBeforeRequest).toHaveBeenCalledWith(
+        { urls: ["*://*/*"] },
+        null,
+      );
+      expect(mockSendToMainWindow).toHaveBeenCalledWith("offline-simulation-changed", false);
     });
 
     it("sets offline simulation explicitly", async () => {

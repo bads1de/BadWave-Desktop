@@ -63,7 +63,7 @@ export function ensureNetworkStatusInitialized(): void {
         markNetworkStatusInitialized();
       });
   } else {
-    isNetworkStatusInitialized = true;
+    markNetworkStatusInitialized();
   }
 }
 
@@ -93,9 +93,12 @@ export function setupOnlineManager(): void {
     const handleOnline = () => {
       // Electron の場合はシミュレーション状態も確認
       if (electronAPI.isElectron()) {
-        electronAPI.dev.getOfflineSimulationStatus().then(({ isOffline }) => {
-          setOnline(!isOffline);
-        });
+        electronAPI.dev
+          .getOfflineSimulationStatus()
+          .then(({ isOffline }) => {
+            setOnline(!isOffline);
+          })
+          .catch(() => {});
       } else {
         setOnline(true);
       }

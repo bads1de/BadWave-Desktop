@@ -16,7 +16,6 @@ import { createAudioErrorHandler } from "@/hooks/audio/audioErrorHandler";
  * ページ遷移でもaudio要素が消えないため、再生が継続される
  */
 const useAudioPlayer = (songUrl: string, song?: Song) => {
-  const player = usePlayer();
   const engine = AudioEngine.getInstance();
 
   // クライアントサイドで初期化（サーバーサイドでは実行されない）
@@ -40,26 +39,39 @@ const useAudioPlayer = (songUrl: string, song?: Song) => {
     audio ? audio.duration || 0 : 0
   );
 
+  const activeId = usePlayer((state) => state.activeId);
+  const ids = usePlayer((state) => state.ids);
+  const setId = usePlayer((state) => state.setId);
+  const getNextSongId = usePlayer((state) => state.getNextSongId);
+  const getPreviousSongId = usePlayer((state) => state.getPreviousSongId);
+  const toggleRepeatAction = usePlayer((state) => state.toggleRepeat);
+  const toggleShuffleAction = usePlayer((state) => state.toggleShuffle);
   const isRepeating = usePlayer((state) => state.isRepeating);
   const isShuffling = usePlayer((state) => state.isShuffling);
 
-  const { volume } = useVolumeStore();
-  const {
-    savePlaybackState,
-    updatePosition,
-    songId: savedSongId,
-    position: savedPosition,
-    hasHydrated: playbackStateHydrated,
-    isRestoring,
-    setIsRestoring,
-  } = usePlaybackStateStore();
+  const volume = useVolumeStore((state) => state.volume);
+  const savePlaybackState = usePlaybackStateStore(
+    (state) => state.savePlaybackState
+  );
+  const updatePosition = usePlaybackStateStore(
+    (state) => state.updatePosition
+  );
+  const savedSongId = usePlaybackStateStore((state) => state.songId);
+  const savedPosition = usePlaybackStateStore((state) => state.position);
+  const playbackStateHydrated = usePlaybackStateStore(
+    (state) => state.hasHydrated
+  );
+  const isRestoring = usePlaybackStateStore((state) => state.isRestoring);
+  const setIsRestoring = usePlaybackStateStore((state) => state.setIsRestoring);
 
   const lastSaveTimeRef = useRef<number>(0);
   const hasRestoredRef = useRef<boolean>(false);
 
   // useLatestRef: イベントリスナー内から最新の状態を参照するため
-  const isPlayingRef = useLatestRef(isPlaying);
   const isRestoringRef = useLatestRef(isRestoring);
+  const activeIdRef = useLatestRef(activeId);
+  const idsRef = useLatestRef(ids);
+  const savePlaybackStateRef = useLatestRef(savePlaybackState);
 
   // audio.loopをisRepeatingと同期（リピート時はブラウザネイティブで処理）
   useEffect(() => {
@@ -82,21 +94,25 @@ const useAudioPlayer = (songUrl: string, song?: Song) => {
       if (audio) {
         audio.currentTime = time;
         setCurrentTime(time);
-        const activeId = player.activeId;
-        if (activeId) {
-          savePlaybackState(activeId, time, player.ids);
+        const currentActiveId = activeIdRef.current;
+        if (currentActiveId) {
+          savePlaybackStateRef.current?.(
+            currentActiveId,
+            time,
+            idsRef.current ?? undefined
+          );
         }
       }
     },
-    [audio, player.activeId, player.ids, savePlaybackState]
+    [audio, activeIdRef, idsRef, savePlaybackStateRef]
   );
 
   const onPlayNext = useCallback(() => {
-    const nextSongId = player.getNextSongId();
+    const nextSongId = getNextSongId();
     if (nextSongId) {
-      player.setId(nextSongId);
+      setId(nextSongId);
     }
-  }, [player]);
+  }, [getNextSongId, setId]);
 
   const onPlayNextRef = useRef(onPlayNext);
   useEffect(() => {
@@ -113,24 +129,31 @@ const useAudioPlayer = (songUrl: string, song?: Song) => {
     })
   );
 
+  useEffect(() => {
+    const handler = errorHandlerRef.current;
+    return () => {
+      handler.cleanup();
+    };
+  }, []);
+
   const onPlayPrevious = useCallback(() => {
     if (isRepeating && audio) {
       audio.currentTime = 0;
     } else {
-      const prevSongId = player.getPreviousSongId();
+      const prevSongId = getPreviousSongId();
       if (prevSongId) {
-        player.setId(prevSongId);
+        setId(prevSongId);
       }
     }
-  }, [isRepeating, audio, player]);
+  }, [isRepeating, audio, getPreviousSongId, setId]);
 
   const toggleRepeat = useCallback(() => {
-    player.toggleRepeat();
-  }, [player]);
+    toggleRepeatAction();
+  }, [toggleRepeatAction]);
 
   const toggleShuffle = useCallback(() => {
-    player.toggleShuffle();
-  }, [player]);
+    toggleShuffleAction();
+  }, [toggleShuffleAction]);
 
   // 再生/停止の同期
   useEffect(() => {
@@ -198,9 +221,13 @@ const useAudioPlayer = (songUrl: string, song?: Song) => {
     const handlePlay = () => setIsPlaying(true);
     const handlePause = () => {
       setIsPlaying(false);
-      const activeId = player.activeId;
-      if (activeId) {
-        savePlaybackState(activeId, audio.currentTime, player.ids);
+      const currentActiveId = activeIdRef.current;
+      if (currentActiveId) {
+        savePlaybackStateRef.current?.(
+          currentActiveId,
+          audio.currentTime,
+          idsRef.current ?? undefined
+        );
       }
     };
     const handleError = (e: Event) => {
@@ -231,7 +258,7 @@ const useAudioPlayer = (songUrl: string, song?: Song) => {
       audio.removeEventListener("pause", handlePause);
       audio.removeEventListener("error", handleError);
     };
-  }, [audio, engine, player.activeId, player.ids, savePlaybackState]);
+  }, [audio, engine, activeIdRef, idsRef, savePlaybackStateRef, isRestoringRef]);
 
   // ボリューム適用
   useEffect(() => {
@@ -281,8 +308,8 @@ const useAudioPlayer = (songUrl: string, song?: Song) => {
     if (!isPlaying || !audio) return;
 
     const interval = setInterval(() => {
-      const activeId = player.activeId;
-      if (activeId) {
+      const currentActiveId = activeIdRef.current;
+      if (currentActiveId) {
         const now = Date.now();
         if (now - lastSaveTimeRef.current >= POSITION_SAVE_INTERVAL_MS) {
           updatePosition(audio.currentTime);
@@ -292,20 +319,24 @@ const useAudioPlayer = (songUrl: string, song?: Song) => {
     }, POSITION_SAVE_INTERVAL_MS);
 
     return () => clearInterval(interval);
-  }, [isPlaying, player.activeId, updatePosition, audio]);
+  }, [isPlaying, activeIdRef, updatePosition, audio]);
 
   // ページ離脱時に再生位置を保存
   useEffect(() => {
     const handleBeforeUnload = () => {
-      const activeId = player.activeId;
-      if (audio && activeId) {
-        savePlaybackState(activeId, audio.currentTime, player.ids);
+      const currentActiveId = activeIdRef.current;
+      if (audio && currentActiveId) {
+        savePlaybackStateRef.current?.(
+          currentActiveId,
+          audio.currentTime,
+          idsRef.current ?? undefined
+        );
       }
     };
 
     window.addEventListener("beforeunload", handleBeforeUnload);
     return () => window.removeEventListener("beforeunload", handleBeforeUnload);
-  }, [audio, player.activeId, player.ids, savePlaybackState]);
+  }, [audio, activeIdRef, idsRef, savePlaybackStateRef]);
 
   // 保存された再生位置から復元
   useEffect(() => {
@@ -314,12 +345,12 @@ const useAudioPlayer = (songUrl: string, song?: Song) => {
       !playbackStateHydrated ||
       hasRestoredRef.current ||
       !savedSongId ||
-      !player.activeId
+      !activeId
     ) {
       return;
     }
 
-    if (savedSongId === player.activeId && savedPosition > 0) {
+    if (savedSongId === activeId && savedPosition > 0) {
       const handleCanPlay = () => {
         if (!hasRestoredRef.current && savedPosition > 0) {
           audio.currentTime = savedPosition;
@@ -335,7 +366,7 @@ const useAudioPlayer = (songUrl: string, song?: Song) => {
     playbackStateHydrated,
     savedSongId,
     savedPosition,
-    player.activeId,
+    activeId,
   ]);
 
   const formattedCurrentTime = useMemo(

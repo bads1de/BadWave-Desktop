@@ -3,6 +3,7 @@ import { app, ipcMain, session } from "electron";
 import { z } from "zod";
 import store from "../lib/store";
 import { debugLog } from "../utils";
+import { sendToMainWindow } from "../lib/window-manager";
 import {
   validateInput,
   storeKeySchema,
@@ -28,6 +29,27 @@ export function setIsSimulatingOffline(value: boolean) {
 export function applyOfflineSimulation(offline: boolean) {
   isSimulatingOffline = offline;
   session.defaultSession.enableNetworkEmulation({ offline });
+  const filter = { urls: ["*://*/*"] };
+  if (session.defaultSession?.webRequest?.onBeforeRequest) {
+    if (offline) {
+      session.defaultSession.webRequest.onBeforeRequest(
+        filter,
+        (details, callback) => {
+          if (
+            details.url.includes("localhost") ||
+            details.url.includes("127.0.0.1")
+          ) {
+            callback({ cancel: false });
+          } else {
+            callback({ cancel: true });
+          }
+        },
+      );
+    } else {
+      session.defaultSession.webRequest.onBeforeRequest(filter, null);
+    }
+  }
+  sendToMainWindow(CHANNELS.OFFLINE_SIMULATION_CHANGED, offline);
   debugLog(`[Debug] Offline simulation: ${offline ? "ON" : "OFF"}`);
 }
 

@@ -16,10 +16,12 @@ interface BulkDownloadState {
   downloadedSongsCount: number;
 }
 
+const EMPTY_SONGS: Song[] = [];
+
 /**
  * 複数の曲を一括でダウンロード/削除するフック
  */
-const useBulkDownload = (songs: Song[] = []) => {
+const useBulkDownload = (songs: Song[] = EMPTY_SONGS) => {
   const [state, setState] = useState<BulkDownloadState>({
     isDownloading: false,
     isDeleting: false,
@@ -34,6 +36,7 @@ const useBulkDownload = (songs: Song[] = []) => {
 
   const cancelledRef = useRef(false);
   const isMountedRef = useRef(true);
+  const statusCheckGenRef = useRef(0);
 
   useEffect(() => {
     isMountedRef.current = true;
@@ -59,21 +62,32 @@ const useBulkDownload = (songs: Song[] = []) => {
    * 全曲のダウンロード状態をチェック
    */
   const checkAllDownloadStatus = useCallback(async () => {
+    const gen = ++statusCheckGenRef.current;
+
     if (!electronAPI.isElectron() || songs.length === 0) {
-      setState((prev) => ({
-        ...prev,
-        isAllDownloaded: false,
-        downloadedSongsCount: 0,
-      }));
+      if (isMountedRef.current) {
+        setState((prev) => ({
+          ...prev,
+          isAllDownloaded: false,
+          downloadedSongsCount: 0,
+        }));
+      }
       return;
     }
 
     let downloadedCount = 0;
     for (const song of songs) {
+      if (!isMountedRef.current || statusCheckGenRef.current !== gen) {
+        return;
+      }
       const status = await checkDownloadStatus(String(song.id));
       if (status.isDownloaded) {
         downloadedCount++;
       }
+    }
+
+    if (!isMountedRef.current || statusCheckGenRef.current !== gen) {
+      return;
     }
 
     setState((prev) => ({

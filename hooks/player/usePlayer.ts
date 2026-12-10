@@ -65,6 +65,15 @@ function stepSong(
   return list[nextIndex];
 }
 
+function shuffleIds(ids: string[]): string[] {
+  const result = [...ids];
+  for (let i = result.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [result[i], result[j]] = [result[j], result[i]];
+  }
+  return result;
+}
+
 /**
  * プレイヤーの状態を管理するカスタムフック
  *
@@ -98,7 +107,16 @@ const usePlayer = create<PlayerStore>()(
       localSongs: new Map<string, Song>(),
       // Supabase のIDは数値で返るため、どの経路から来ても文字列に揃える
       setId: (id: string) => set({ activeId: String(id) }),
-      setIds: (ids: string[]) => set({ ids: ids.map(String) }),
+      setIds: (ids: string[]) =>
+        set((state) => {
+          const normalized = ids.map(String);
+          return {
+            ids: normalized,
+            ...(state.isShuffling
+              ? { shuffledIds: shuffleIds(normalized) }
+              : {}),
+          };
+        }),
       setLocalSong: (song: Song) =>
         set((state) => {
           const newLocalSongs = new Map(state.localSongs);
@@ -124,25 +142,22 @@ const usePlayer = create<PlayerStore>()(
           const normalized = { ...song, id: String(song.id) };
           const newLocalSongs = new Map(state.localSongs);
           newLocalSongs.set(normalized.id, normalized);
+          const normalizedIds = ids.map(String);
           return {
             localSongs: newLocalSongs,
             activeId: normalized.id,
-            ids: ids.map(String),
+            ids: normalizedIds,
+            ...(state.isShuffling
+              ? { shuffledIds: shuffleIds(normalizedIds) }
+              : {}),
           };
         }),
       toggleRepeat: () => set((state) => ({ isRepeating: !state.isRepeating })),
       toggleShuffle: () =>
         set((state) => {
-          let newShuffledIds = [...state.ids];
-          if (!state.isShuffling) {
-            for (let i = newShuffledIds.length - 1; i > 0; i--) {
-              const j = Math.floor(Math.random() * (i + 1));
-              [newShuffledIds[i], newShuffledIds[j]] = [
-                newShuffledIds[j],
-                newShuffledIds[i],
-              ];
-            }
-          }
+          const newShuffledIds = !state.isShuffling
+            ? shuffleIds(state.ids)
+            : [...state.ids];
           return {
             isShuffling: !state.isShuffling,
             shuffledIds: newShuffledIds,
@@ -154,6 +169,7 @@ const usePlayer = create<PlayerStore>()(
           activeId: undefined,
           isRepeating: false,
           isShuffling: false,
+          shuffledIds: [],
           isLoading: false,
         }),
       getNextSongId: () => stepSong(get(), 1),

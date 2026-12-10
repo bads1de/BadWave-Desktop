@@ -80,11 +80,12 @@ describe("useAudioPlayer", () => {
       return selector ? selector(mockState) : mockState;
     });
 
-    (useVolumeStore as unknown as jest.Mock).mockReturnValue({
-      volume: 0.5,
-    });
+    const volumeState = { volume: 0.5 };
+    (useVolumeStore as unknown as jest.Mock).mockImplementation((selector?: (s: any) => any) =>
+      selector ? selector(volumeState) : volumeState,
+    );
 
-    (usePlaybackStateStore as unknown as jest.Mock).mockReturnValue({
+    const playbackState = {
       savePlaybackState: jest.fn(),
       updatePosition: jest.fn(),
       songId: "song-1",
@@ -92,7 +93,10 @@ describe("useAudioPlayer", () => {
       hasHydrated: true,
       isRestoring: false,
       setIsRestoring: jest.fn(),
-    });
+    };
+    (usePlaybackStateStore as unknown as jest.Mock).mockImplementation((selector?: (s: any) => any) =>
+      selector ? selector(playbackState) : playbackState,
+    );
 
     mockAudio.paused = true;
     mockAudio.src = "";
@@ -262,11 +266,14 @@ describe("useAudioPlayer", () => {
 
   it("should handle beforeunload", () => {
     const mockSave = jest.fn();
-    (usePlaybackStateStore as unknown as jest.Mock).mockReturnValue({
+    const playbackState = {
       savePlaybackState: mockSave,
       updatePosition: jest.fn(),
       hasHydrated: true,
-    });
+    };
+    (usePlaybackStateStore as unknown as jest.Mock).mockImplementation((selector?: (s: any) => any) =>
+      selector ? selector(playbackState) : playbackState,
+    );
 
     renderHook(() => useAudioPlayer(songUrl, mockSong as any));
 

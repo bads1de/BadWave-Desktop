@@ -49,6 +49,9 @@ const TanStackProvider = ({ children }: Props) => {
       storage: {
         getItem: async (key) => {
           const result = await electronAPI.store.get(key);
+          if (result === null || result === undefined) {
+            return null;
+          }
           return typeof result === "string" ? result : JSON.stringify(result);
         },
         setItem: async (key, value) => {

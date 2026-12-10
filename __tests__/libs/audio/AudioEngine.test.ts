@@ -15,11 +15,15 @@ const createMockAudioNode = () => ({
   disconnect: mockDisconnect,
   gain: {
     value: 0,
+    cancelScheduledValues: jest.fn(),
+    setValueAtTime: jest.fn(),
     linearRampToValueAtTime: mockLinearRampToValueAtTime,
     exponentialRampToValueAtTime: mockExponentialRampToValueAtTime,
   },
   frequency: {
     value: 0,
+    cancelScheduledValues: jest.fn(),
+    setValueAtTime: jest.fn(),
     linearRampToValueAtTime: mockLinearRampToValueAtTime,
     exponentialRampToValueAtTime: mockExponentialRampToValueAtTime,
   },
@@ -63,6 +67,7 @@ const mockAudioContext = {
   sampleRate: 44100,
   state: "suspended",
   resume: jest.fn(),
+  close: jest.fn().mockResolvedValue(undefined),
   destination: {},
 };
 
@@ -207,6 +212,37 @@ describe("AudioEngine", () => {
       // 4. SlowedReverb OFF
       engine.setSlowedReverbMode(false);
       // Should be OFF
+    });
+  });
+
+  describe("Lifecycle and Routing", () => {
+    it("should initialize retroHighPass to 10Hz and route convolver through gainNode", () => {
+      engine.initialize();
+      expect(engine.retroHighPass!.frequency.value).toBe(10);
+      expect(engine.convolver!.connect).toHaveBeenCalledWith(engine.gainNode);
+    });
+
+    it("should notify subscribeInitialized listeners after initialization", () => {
+      const listener = jest.fn();
+      const unsubscribe = (engine as any).subscribeInitialized(listener);
+      expect(listener).not.toHaveBeenCalled();
+
+      engine.initialize();
+      expect(listener).toHaveBeenCalledTimes(1);
+
+      const immediateListener = jest.fn();
+      (engine as any).subscribeInitialized(immediateListener);
+      expect(immediateListener).toHaveBeenCalledTimes(1);
+      unsubscribe();
+    });
+
+    it("should close context and reset state on dispose", () => {
+      engine.initialize();
+      (engine as any).dispose();
+
+      expect(mockAudioContext.close).toHaveBeenCalled();
+      expect(engine.isInitialized).toBe(false);
+      expect(engine.context).toBeNull();
     });
   });
 });

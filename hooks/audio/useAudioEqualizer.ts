@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useCallback, useEffect } from "react";
 import useEqualizerStore from "@/hooks/stores/useEqualizerStore";
 import { AudioEngine } from "@/libs/audio/AudioEngine";
 
@@ -12,8 +12,7 @@ const useAudioEqualizer = () => {
 
   const engine = AudioEngine.getInstance();
 
-  // ストアのゲイン変更を反映
-  useEffect(() => {
+  const applyEq = useCallback(() => {
     if (!engine.isInitialized || !engine.filters) return;
 
     engine.filters.forEach((filter, index) => {
@@ -22,7 +21,16 @@ const useAudioEqualizer = () => {
         filter.gain.value = isEnabled ? band.gain : 0;
       }
     });
-  }, [bands, isEnabled, engine.isInitialized, engine.filters]);
+  }, [bands, isEnabled, engine]);
+
+  // ストアのゲイン変更を反映 & 初期化完了後に保存済みEQを適用
+  useEffect(() => {
+    applyEq();
+    const unsubscribe = engine.subscribeInitialized?.(applyEq);
+    return () => {
+      unsubscribe?.();
+    };
+  }, [applyEq, engine]);
 
   return {
     isInitialized: engine.isInitialized,

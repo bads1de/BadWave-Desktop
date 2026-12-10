@@ -1,10 +1,19 @@
 import { create } from "zustand";
 
+interface AudioWaveListeners {
+  timeupdate: () => void;
+  loadedmetadata: () => void;
+  ended: () => void;
+  play: () => void;
+  pause: () => void;
+}
+
 interface AudioWaveState {
   audioContext: AudioContext | null;
   analyser: AnalyserNode | null;
   audioElement: HTMLAudioElement | null;
   source: MediaElementAudioSourceNode | null;
+  listeners: AudioWaveListeners | null;
   currentTime: number;
   duration: number;
   isPlaying: boolean;
@@ -47,6 +56,7 @@ const useAudioWaveStore = create<AudioWaveState>((set, get) => ({
   analyser: null,
   audioElement: null,
   source: null,
+  listeners: null,
   currentTime: 0,
   duration: 0,
   isPlaying: false,
@@ -75,9 +85,10 @@ const useAudioWaveStore = create<AudioWaveState>((set, get) => ({
     const analyser = audioContext.createAnalyser();
     analyser.fftSize = 512;
 
-    // オーディオ要素を作成して設定
-    const audioElement = new Audio(audioUrl);
+    // オーディオ要素を作成して設定（crossOrigin を src より先に設定）
+    const audioElement = new Audio();
     audioElement.crossOrigin = "anonymous";
+    audioElement.src = audioUrl;
     audioElement.volume = 0.1;
 
     // オーディオノードを接続
@@ -85,21 +96,30 @@ const useAudioWaveStore = create<AudioWaveState>((set, get) => ({
     source.connect(analyser);
     analyser.connect(audioContext.destination);
 
-    // イベントリスナーを設定
-    // 再生時間が更新されたときのイベントリスナー
-    audioElement.addEventListener("timeupdate", () => {
-      set({ currentTime: audioElement.currentTime });
-    });
+    // イベントリスナーを設定（cleanup で確実に解除できるように保持）
+    const listeners: AudioWaveListeners = {
+      timeupdate: () => {
+        set({ currentTime: audioElement.currentTime });
+      },
+      loadedmetadata: () => {
+        set({ duration: audioElement.duration });
+      },
+      ended: () => {
+        set({ isPlaying: false, isEnded: true });
+      },
+      play: () => {
+        set({ isPlaying: true, isEnded: false });
+      },
+      pause: () => {
+        set({ isPlaying: false });
+      },
+    };
 
-    // メタデータが読み込まれたときのイベントリスナー
-    audioElement.addEventListener("loadedmetadata", () => {
-      set({ duration: audioElement.duration });
-    });
-
-    // 再生が終了したときのイベントリスナー
-    audioElement.addEventListener("ended", () => {
-      set({ isPlaying: false, isEnded: true });
-    });
+    audioElement.addEventListener("timeupdate", listeners.timeupdate);
+    audioElement.addEventListener("loadedmetadata", listeners.loadedmetadata);
+    audioElement.addEventListener("ended", listeners.ended);
+    audioElement.addEventListener("play", listeners.play);
+    audioElement.addEventListener("pause", listeners.pause);
 
     // 状態を更新
     set({
@@ -107,6 +127,7 @@ const useAudioWaveStore = create<AudioWaveState>((set, get) => ({
       analyser,
       audioElement,
       source,
+      listeners,
       currentSongId: songId,
       audioUrl,
       isEnded: false,
@@ -165,13 +186,30 @@ const useAudioWaveStore = create<AudioWaveState>((set, get) => ({
     const state = get();
 
     if (state.audioElement) {
+      if (state.listeners) {
+        state.audioElement.removeEventListener(
+          "timeupdate",
+          state.listeners.timeupdate,
+        );
+        state.audioElement.removeEventListener(
+          "loadedmetadata",
+          state.listeners.loadedmetadata,
+        );
+        state.audioElement.removeEventListener("ended", state.listeners.ended);
+        state.audioElement.removeEventListener("play", state.listeners.play);
+        state.audioElement.removeEventListener("pause", state.listeners.pause);
+      }
       state.audioElement.pause();
       state.audioElement.src = "";
       state.audioElement.load();
     }
 
-    if (state.audioContext) {
-      state.audioContext.close();
+    if (state.audioContext && state.audioContext.state !== "closed") {
+      try {
+        Promise.resolve(state.audioContext.close()).catch(() => {});
+      } catch {
+        // ignore already closed
+      }
     }
     // すべての状態をリセット
     set({
@@ -179,6 +217,7 @@ const useAudioWaveStore = create<AudioWaveState>((set, get) => ({
       analyser: null,
       audioElement: null,
       source: null,
+      listeners: null,
       currentTime: 0,
       duration: 0,
       isPlaying: false,

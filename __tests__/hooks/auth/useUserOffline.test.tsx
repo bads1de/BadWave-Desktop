@@ -50,6 +50,12 @@ jest.mock("@/libs/supabase/client", () => ({
     },
     from: jest.fn().mockReturnValue({
       select: jest.fn().mockReturnValue({
+        eq: jest.fn().mockReturnValue({
+          maybeSingle: jest.fn().mockResolvedValue({
+            data: { id: "test-user-id", full_name: "Test User" },
+            error: null,
+          }),
+        }),
         single: jest.fn().mockResolvedValue({
           data: { id: "test-user-id", full_name: "Test User" },
           error: null,

@@ -13,23 +13,23 @@ import { filterStaleLocalSongs } from "@/libs/electron/files";
  * 復元時にファイルの存在確認を行い、存在しないものをキューから除外する
  */
 const PlaybackStateProvider = ({ children }: { children: React.ReactNode }) => {
-  const {
-    songId: savedSongId,
-    playlist: savedPlaylist,
-    hasHydrated,
-    setIsRestoring,
-  } = usePlaybackStateStore();
+  const savedSongId = usePlaybackStateStore((state) => state.songId);
+  const savedPlaylist = usePlaybackStateStore((state) => state.playlist);
+  const hasHydrated = usePlaybackStateStore((state) => state.hasHydrated);
+  const setIsRestoring = usePlaybackStateStore((state) => state.setIsRestoring);
+  const playerHydrated = usePlayer((state) => state.hasHydrated);
   const hasRestoredRef = useRef(false);
 
   useEffect(() => {
-    // ハイドレーション完了まで待つ
-    if (!hasHydrated) return;
+    // 両方の永続化ストアのハイドレーション完了まで待つ
+    if (!hasHydrated || !playerHydrated) return;
 
     // 既に復元済みなら何もしない
     if (hasRestoredRef.current) return;
 
     // 保存された曲IDがあれば復元
     if (savedSongId) {
+      hasRestoredRef.current = true;
       // 復元中フラグを設定（自動再生を防止）
       setIsRestoring(true);
 
@@ -57,22 +57,18 @@ const PlaybackStateProvider = ({ children }: { children: React.ReactNode }) => {
             } else {
               p.setId(savedSongId);
             }
-
-            hasRestoredRef.current = true;
           })
           .catch(() => {
             const p = usePlayer.getState();
             // フィルタリングに失敗した場合、元のプレイリストで復元
             p.setIds(savedPlaylist);
             p.setId(savedSongId);
-            hasRestoredRef.current = true;
           });
       } else {
         player.setId(savedSongId);
-        hasRestoredRef.current = true;
       }
     }
-  }, [hasHydrated, savedSongId, savedPlaylist, setIsRestoring]);
+  }, [hasHydrated, playerHydrated, savedSongId, savedPlaylist, setIsRestoring]);
 
   return <>{children}</>;
 };

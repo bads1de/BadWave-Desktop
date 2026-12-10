@@ -1,7 +1,8 @@
-import { useEffect, useState, useCallback } from "react";
+import { useEffect, useState, useCallback, useRef } from "react";
 import { AudioEngine } from "@/libs/audio/AudioEngine";
 import usePlayer from "@/hooks/player/usePlayer";
 import useVolumeStore from "@/hooks/stores/useVolumeStore";
+import usePlaybackStateStore from "@/hooks/stores/usePlaybackStateStore";
 
 const VOLUME_STEP = 0.05;
 const SEEK_STEP = 5;
@@ -42,6 +43,7 @@ const isEditableTarget = (target: EventTarget | null): boolean => {
  */
 export const useKeyboardShortcuts = () => {
   const [showHelp, setShowHelp] = useState(false);
+  const previousVolumeRef = useRef(0.5);
 
   const getActiveAudio = useCallback((): HTMLAudioElement | null => {
     return AudioEngine.getInstance().audio;
@@ -69,8 +71,13 @@ export const useKeyboardShortcuts = () => {
         case "k":
         case "K": {
           if (audio) {
-            if (audio.paused) audio.play().catch(() => {});
-            else audio.pause();
+            if (audio.paused) {
+              AudioEngine.getInstance().resumeContext();
+              usePlaybackStateStore.getState().setIsRestoring(false);
+              audio.play().catch(() => {});
+            } else {
+              audio.pause();
+            }
           }
           e.preventDefault();
           break;
@@ -108,7 +115,19 @@ export const useKeyboardShortcuts = () => {
         }
         case "m":
         case "M": {
-          if (audio) audio.muted = !audio.muted;
+          const isMuted = volumeStore.volume === 0 || Boolean(audio?.muted);
+          if (isMuted) {
+            const restoredVolume =
+              previousVolumeRef.current > 0 ? previousVolumeRef.current : 0.5;
+            volumeStore.setVolume(restoredVolume);
+            if (audio) audio.muted = false;
+          } else {
+            if (volumeStore.volume > 0) {
+              previousVolumeRef.current = volumeStore.volume;
+            }
+            volumeStore.setVolume(0);
+            if (audio) audio.muted = true;
+          }
           e.preventDefault();
           break;
         }

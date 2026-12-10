@@ -16,6 +16,10 @@ const mockEngine = {
   filters: [mockFilter, mockFilter, mockFilter, mockFilter, mockFilter, mockFilter],
   reverbGainNode: mockReverbGain,
   context: mockContext,
+  subscribeInitialized: jest.fn((cb: () => void) => {
+    if (mockEngine.isInitialized) cb();
+    return () => {};
+  }),
 };
 
 jest.mock("@/libs/audio/AudioEngine", () => ({
@@ -50,6 +54,29 @@ describe("useAudioEqualizer", () => {
 
     await waitFor(() => {
       expect(mockFilter.gain.value).toBe(0);
+    });
+  });
+
+  it("should apply equalizer bands once AudioEngine initializes asynchronously", async () => {
+    let listener: (() => void) | null = null;
+    mockEngine.isInitialized = false;
+    mockEngine.subscribeInitialized.mockImplementation((cb: () => void) => {
+      listener = cb;
+      return () => {
+        listener = null;
+      };
+    });
+
+    renderHook(() => useAudioEqualizer());
+    expect(mockFilter.gain.value).toBe(0);
+
+    act(() => {
+      mockEngine.isInitialized = true;
+      listener?.();
+    });
+
+    await waitFor(() => {
+      expect(mockFilter.gain.value).toBe(5);
     });
   });
 });

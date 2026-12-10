@@ -6,6 +6,7 @@ import useAudioEffects from "@/hooks/audio/useAudioEffects";
 import useEffectStore from "@/hooks/stores/useEffectStore";
 import useSpatialStore from "@/hooks/stores/useSpatialStore";
 import usePlaybackRateStore from "@/hooks/stores/usePlaybackRateStore";
+import useNightCoreStore from "@/hooks/stores/useNightCoreStore";
 import { AudioEngine } from "@/libs/audio/AudioEngine";
 
 // AudioEngine Mock
@@ -47,6 +48,7 @@ describe("useAudioEffects", () => {
       });
       useSpatialStore.setState({ isSpatialEnabled: false });
       usePlaybackRateStore.setState({ rate: 1.0 });
+      useNightCoreStore.setState({ isEnabled: false });
     });
     mockEngineState.isInitialized = true;
   });
@@ -201,6 +203,18 @@ describe("useAudioEffects", () => {
 
       expect(result.current.isBassBoostEnabled).toBe(false);
       expect(mockSetBassBoostMode).toHaveBeenCalledWith(false);
+    });
+  });
+
+  describe("NightCore preservesPitch", () => {
+    it("should set preservesPitch to false when NightCore is enabled", () => {
+      renderHook(() => useAudioEffects());
+
+      act(() => {
+        useNightCoreStore.setState({ isEnabled: true });
+      });
+
+      expect(mockSetPreservesPitch).toHaveBeenCalledWith(false);
     });
   });
 });

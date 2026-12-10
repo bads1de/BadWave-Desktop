@@ -1,6 +1,6 @@
 "use client";
 
-import { useSyncExternalStore } from "react";
+import { useEffect, useSyncExternalStore } from "react";
 import { onlineManager } from "@tanstack/react-query";
 import {
   subscribeNetworkMeta,
@@ -53,7 +53,9 @@ function getFalseSnapshot(): boolean {
  * 初期化とオフライン履歴はモジュールシングルトンで共有し、重複 IPC を防ぎます。
  */
 export function useNetworkStatus(): NetworkStatus {
-  ensureNetworkStatusInitialized();
+  useEffect(() => {
+    ensureNetworkStatusInitialized();
+  }, []);
 
   const isOnline = useSyncExternalStore(
     subscribeToOnlineManager,

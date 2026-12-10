@@ -47,7 +47,18 @@ describe("useAudioWaveStore", () => {
 
   it("should initialize audio correctly", async () => {
     const store = useAudioWaveStore.getState();
-    
+    const order: string[] = [];
+    const trackedAudio = {
+      ...mockAudio,
+      set crossOrigin(val: string) {
+        order.push(`crossOrigin:${val}`);
+      },
+      set src(val: string) {
+        order.push(`src:${val}`);
+      },
+    };
+    (window as any).Audio = jest.fn(() => trackedAudio);
+
     await act(async () => {
       await store.initializeAudio("test.mp3", "song-1");
     });
@@ -57,7 +68,10 @@ describe("useAudioWaveStore", () => {
     expect(state.currentSongId).toBe("song-1");
     expect(state.audioContext).toBeDefined();
     expect(state.audioElement).toBeDefined();
-    expect(window.Audio).toHaveBeenCalledWith("test.mp3");
+    expect(window.Audio).toHaveBeenCalledWith();
+    expect(order).toEqual(["crossOrigin:anonymous", "src:test.mp3"]);
+
+    (window as any).Audio = jest.fn(() => mockAudio);
   });
 
   it("should play and pause", async () => {
@@ -97,6 +111,7 @@ describe("useAudioWaveStore", () => {
     expect(state.audioElement).toBeNull();
     expect(state.audioContext).toBeNull();
     expect(mockAudio.pause).toHaveBeenCalled();
+    expect(mockAudio.removeEventListener).toHaveBeenCalled();
     expect(mockAudioContext.close).toHaveBeenCalled();
   });
 });

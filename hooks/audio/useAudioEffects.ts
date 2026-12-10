@@ -5,6 +5,7 @@ import useEffectStore, {
 } from "@/hooks/stores/useEffectStore";
 import useSpatialStore from "@/hooks/stores/useSpatialStore";
 import usePlaybackRateStore from "@/hooks/stores/usePlaybackRateStore";
+import useNightCoreStore from "@/hooks/stores/useNightCoreStore";
 import { AudioEngine } from "@/libs/audio/AudioEngine";
 
 /**
@@ -31,6 +32,7 @@ const useAudioEffects = () => {
   } = useEffectStore();
 
   const { isSpatialEnabled, toggleSpatialEnabled } = useSpatialStore();
+  const isNightCoreEnabled = useNightCoreStore((state) => state.isEnabled);
   const setRate = usePlaybackRateStore((state) => state.setRate);
 
   // --- Slowed + Reverb Logic ---
@@ -60,25 +62,28 @@ const useAudioEffects = () => {
     }
   }, [isSlowedReverb, setRate]);
 
-  // ピッチ補正の再適用 (Source変更時など)
+  // ピッチ補正の再適用 (Source変更時・NightCore / SlowedReverb切り替え時)
+  const shouldDisablePitchPreserve = isSlowedReverb || isNightCoreEnabled;
+
+  useEffect(() => {
+    const engine = AudioEngine.getInstance();
+    engine.setPreservesPitch(!shouldDisablePitchPreserve);
+  }, [shouldDisablePitchPreserve]);
+
   useEffect(() => {
     const engine = AudioEngine.getInstance();
     const audio = engine.audio;
     if (!audio) return;
 
     const handleDurationChange = () => {
-      if (isSlowedReverb) {
-        engine.setPreservesPitch(false);
-      } else {
-        engine.setPreservesPitch(true);
-      }
+      engine.setPreservesPitch(!shouldDisablePitchPreserve);
     };
 
     audio.addEventListener("durationchange", handleDurationChange);
     return () => {
       audio.removeEventListener("durationchange", handleDurationChange);
     };
-  }, [isSlowedReverb]);
+  }, [shouldDisablePitchPreserve]);
 
   // --- Spatial Audio Logic ---
   useEffect(() => {

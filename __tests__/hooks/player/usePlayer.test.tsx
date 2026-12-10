@@ -174,4 +174,23 @@ describe("usePlayer (Zustand Store)", () => {
     });
     expect(usePlayer.getState().getNextSongId()).toBeUndefined();
   });
+
+  it("シャッフル中に setIds を呼ぶと shuffledIds を再生成し reset でクリアする", () => {
+    act(() => {
+      usePlayer.getState().setIds(["a", "b", "c"]);
+      usePlayer.getState().toggleShuffle();
+    });
+    expect(new Set(usePlayer.getState().shuffledIds)).toEqual(new Set(["a", "b", "c"]));
+
+    act(() => {
+      usePlayer.getState().setIds(["x", "y"]);
+    });
+    expect(new Set(usePlayer.getState().shuffledIds)).toEqual(new Set(["x", "y"]));
+
+    act(() => {
+      usePlayer.getState().reset();
+    });
+    expect(usePlayer.getState().shuffledIds).toEqual([]);
+    expect(usePlayer.getState().isShuffling).toBe(false);
+  });
 });
