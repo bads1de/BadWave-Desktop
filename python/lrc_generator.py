@@ -6,8 +6,19 @@ import gc
 import librosa
 import numpy as np
 import torch
-import torch_directml
 from transformers import AutoProcessor, AutoModelForCTC
+
+
+def get_device():
+    """利用可能な計算デバイスを選択する (CUDA > DirectML > CPU)"""
+    if torch.cuda.is_available():
+        return torch.device("cuda")
+    try:
+        import torch_directml
+
+        return torch_directml.device()
+    except Exception:
+        return torch.device("cpu")
 
 
 # CTC強制アライメントの計算
@@ -161,7 +172,14 @@ def generate_lrc(audio_path, lyrics_text, use_vocal_separation=True):
 
             if result.returncode == 0:
                 try:
-                    sep_result = json.loads(result.stdout.strip())
+                    stdout_lines = [
+                        line.strip()
+                        for line in result.stdout.splitlines()
+                        if line.strip()
+                    ]
+                    if not stdout_lines:
+                        raise json.JSONDecodeError("Empty stdout", result.stdout, 0)
+                    sep_result = json.loads(stdout_lines[-1])
                     if sep_result["status"] == "success" and sep_result.get(
                         "vocal_path"
                     ):
@@ -198,8 +216,8 @@ def generate_lrc(audio_path, lyrics_text, use_vocal_separation=True):
         model_id = "facebook/wav2vec2-large-960h-lv60-self"
         processor = AutoProcessor.from_pretrained(model_id)
 
-        # DirectMLデバイスの設定
-        device = torch_directml.device()
+        # デバイスの設定 (CUDA > DirectML > CPU)
+        device = get_device()
         print(f"[LRC] Using device: {device}", file=sys.stderr)
 
         model = AutoModelForCTC.from_pretrained(model_id).to(device)
@@ -266,7 +284,7 @@ def generate_lrc(audio_path, lyrics_text, use_vocal_separation=True):
 
         # 6. LRC構成
         lrc_lines = ["[by:BadWave AI]"]
-        current_word_idx = 1  # パディングの|を飛ばす
+        current_word_idx = 0
         global_offset = -0.3  # 300ms早める (同期感を向上)
 
         for original_line, clean_line in clean_lines_data:
@@ -318,10 +336,8 @@ if __name__ == "__main__":
     audio_path = os.path.abspath(audio_path)
     lyrics_arg = sys.argv[2]
 
-    # ファイルパスの場合は内容を読み込む
-    if os.path.isfile(lyrics_arg):
-        with open(lyrics_arg, "r", encoding="utf-8") as f:
-            lyrics_text = f.read()
+    if lyrics_arg == "--lyrics-stdin":
+        lyrics_text = sys.stdin.read()
     else:
         lyrics_text = lyrics_arg
 

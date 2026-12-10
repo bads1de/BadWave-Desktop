@@ -9,6 +9,7 @@ jest.mock("electron", () => ({
   },
   app: {
     isPackaged: false,
+    getPath: jest.fn().mockReturnValue("/tmp"),
   },
 }));
 
@@ -18,6 +19,11 @@ jest.mock("child_process", () => ({
 
 jest.mock("fs", () => ({
   existsSync: jest.fn(),
+  unlink: jest.fn((_p: string, cb?: (err: any) => void) => cb?.(null)),
+}));
+
+jest.mock("@/electron/lib/download", () => ({
+  downloadToFile: jest.fn().mockResolvedValue(undefined),
 }));
 
 jest.mock("path", () => {
@@ -74,9 +80,11 @@ describe("IPC: Transcribe", () => {
       });
 
       const mockProcess: any = {
+        stdin: { write: jest.fn(), end: jest.fn(), on: jest.fn() },
         stdout: { on: jest.fn() },
         stderr: { on: jest.fn() },
         on: jest.fn(),
+        kill: jest.fn(),
       };
 
       (spawn as jest.Mock).mockReturnValue(mockProcess);
@@ -112,9 +120,11 @@ describe("IPC: Transcribe", () => {
       (fs.existsSync as jest.Mock).mockReturnValue(true);
 
       const mockProcess: any = {
+        stdin: { write: jest.fn(), end: jest.fn(), on: jest.fn() },
         stdout: { on: jest.fn() },
         stderr: { on: jest.fn() },
         on: jest.fn(),
+        kill: jest.fn(),
       };
 
       (spawn as jest.Mock).mockReturnValue(mockProcess);
@@ -149,9 +159,11 @@ describe("IPC: Transcribe", () => {
       (fs.existsSync as jest.Mock).mockReturnValue(true);
 
       const mockProcess: any = {
+        stdin: { write: jest.fn(), end: jest.fn(), on: jest.fn() },
         stdout: { on: jest.fn() },
         stderr: { on: jest.fn() },
         on: jest.fn(),
+        kill: jest.fn(),
       };
       (spawn as jest.Mock).mockReturnValue(mockProcess);
 
@@ -192,6 +204,90 @@ describe("IPC: Transcribe", () => {
       await expect(
         invoke("transcribe:generate-lrc", "C:/Users/test/music/malicious.exe", "test lyrics")
       ).rejects.toThrow();
+    });
+
+    it("passes lyrics via --lyrics-stdin and stdin instead of CLI arguments", async () => {
+      (fs.existsSync as jest.Mock).mockReturnValue(true);
+
+      const mockStdout = JSON.stringify({
+        status: "success",
+        lrc: "[00:00.00]Test LRC",
+      });
+      const mockProcess: any = {
+        stdin: { write: jest.fn(), end: jest.fn(), on: jest.fn() },
+        stdout: { on: jest.fn() },
+        stderr: { on: jest.fn() },
+        on: jest.fn(),
+        kill: jest.fn(),
+      };
+      (spawn as jest.Mock).mockReturnValue(mockProcess);
+      mockProcess.stdout.on.mockImplementation((event: string, cb: Function) => {
+        if (event === "data") cb(Buffer.from(mockStdout));
+      });
+      mockProcess.on.mockImplementation((event: string, cb: Function) => {
+        if (event === "close") cb(0);
+      });
+
+      const result = await invoke(
+        "transcribe:generate-lrc",
+        "C:/music/test.mp3",
+        "Line 1\nLine 2",
+      );
+
+      expect(result.success).toBe(true);
+      const spawnArgs = (spawn as jest.Mock).mock.calls[0][1] as string[];
+      expect(spawnArgs).toContain("--lyrics-stdin");
+      expect(spawnArgs).not.toContain("Line 1\nLine 2");
+      expect(mockProcess.stdin.write).toHaveBeenCalledWith("Line 1\nLine 2");
+      expect(mockProcess.stdin.end).toHaveBeenCalled();
+    });
+
+    it("deletes temporary downloaded audio file when spawn emits error", async () => {
+      (fs.existsSync as jest.Mock).mockReturnValue(true);
+
+      const mockProcess: any = {
+        stdin: { write: jest.fn(), end: jest.fn(), on: jest.fn() },
+        stdout: { on: jest.fn() },
+        stderr: { on: jest.fn() },
+        on: jest.fn(),
+        kill: jest.fn(),
+      };
+      (spawn as jest.Mock).mockReturnValue(mockProcess);
+      mockProcess.on.mockImplementation((event: string, cb: Function) => {
+        if (event === "error") cb(new Error("spawn failed"));
+      });
+
+      const result = await invoke(
+        "transcribe:generate-lrc",
+        "https://example.com/song.mp3",
+        "test lyrics",
+      );
+
+      expect(result.success).toBe(false);
+      expect(fs.unlink).toHaveBeenCalledWith(
+        expect.stringContaining("/tmp/badwave_transcribe_"),
+        expect.any(Function),
+      );
+    });
+
+    it("kills active transcription processes on cleanupTranscriptionProcesses", () => {
+      (fs.existsSync as jest.Mock).mockReturnValue(true);
+
+      const mockProcess: any = {
+        stdin: { write: jest.fn(), end: jest.fn(), on: jest.fn() },
+        stdout: { on: jest.fn() },
+        stderr: { on: jest.fn() },
+        on: jest.fn(),
+        kill: jest.fn(),
+      };
+      (spawn as jest.Mock).mockReturnValue(mockProcess);
+
+      void invoke("transcribe:generate-lrc", "C:/music/test.mp3", "lyrics");
+
+      const { cleanupTranscriptionProcesses } = require("@/electron/ipc/transcribe");
+      cleanupTranscriptionProcesses();
+
+      expect(mockProcess.kill).toHaveBeenCalled();
     });
   });
 });

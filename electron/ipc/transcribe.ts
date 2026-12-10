@@ -1,6 +1,7 @@
 import { CHANNELS } from "../channels";
 import { ipcMain, app } from "electron";
-import { spawn } from "child_process";
+import { spawn, ChildProcess } from "child_process";
+import * as crypto from "crypto";
 import * as path from "path";
 import * as fs from "fs";
 import {
@@ -12,6 +13,26 @@ import { assertAllowedAudioPath } from "../lib/path-guard";
 import { downloadToFile } from "../lib/download";
 import { getErrorMessage } from "../lib/error";
 import { debugLog } from "../utils";
+
+/** 実行中のトランスクライブプロセス管理 */
+const activeTranscriptionProcesses = new Set<ChildProcess>();
+
+/** トランスクライブ処理の最大実行時間 (ms) */
+const TRANSCRIPTION_TIMEOUT_MS = 10 * 60 * 1000;
+
+/**
+ * アプリ終了時などに実行中のトランスクライブプロセスを終了させる
+ */
+export function cleanupTranscriptionProcesses(): void {
+  for (const child of activeTranscriptionProcesses) {
+    try {
+      child.kill();
+    } catch {
+      // 既に終了している場合などは無視
+    }
+  }
+  activeTranscriptionProcesses.clear();
+}
 
 /**
  * トランスクライブ関連のIPCハンドラーをセットアップする
@@ -92,11 +113,41 @@ export function setupTranscriptionHandlers() {
           const pythonProcess = spawn(pythonPath, [
             scriptPath,
             targetPath,
-            lyricsText,
+            "--lyrics-stdin",
           ]);
+          activeTranscriptionProcesses.add(pythonProcess);
 
           let stdout = "";
           let stderr = "";
+          let settled = false;
+
+          const cleanupTempFile = () => {
+            if (isTemp && fs.existsSync(targetPath)) {
+              fs.unlink(targetPath, () => {});
+            }
+          };
+
+          const finish = (payload: unknown) => {
+            if (settled) return;
+            settled = true;
+            clearTimeout(timeoutId);
+            activeTranscriptionProcesses.delete(pythonProcess);
+            cleanupTempFile();
+            resolve(payload);
+          };
+
+          const timeoutId = setTimeout(() => {
+            try {
+              pythonProcess.kill();
+            } catch {
+              // ignore
+            }
+            finish({
+              success: false,
+              error: "トランスクライブ処理がタイムアウトしました",
+            });
+          }, TRANSCRIPTION_TIMEOUT_MS);
+          timeoutId.unref?.();
 
           pythonProcess.stdout.on("data", (data) => {
             stdout += data.toString();
@@ -105,26 +156,26 @@ export function setupTranscriptionHandlers() {
             stderr += data.toString();
           });
 
+          pythonProcess.stdin?.on?.("error", () => {});
+          pythonProcess.stdin?.write(lyricsText);
+          pythonProcess.stdin?.end();
+
           // spawn 自体に失敗した場合（実行権限なし等）は 'close' が来ない上、
           // リスナーが無いと未処理の 'error' でメインプロセスが落ちる
           pythonProcess.on("error", (error) => {
             console.error("[Transcribe] Failed to spawn python process:", error);
-            resolve({
+            finish({
               success: false,
               error: `トランスクライブエンジンの起動に失敗しました: ${getErrorMessage(error)}`,
             });
           });
 
           pythonProcess.on("close", (code) => {
-            if (isTemp && fs.existsSync(targetPath)) {
-              fs.unlink(targetPath, () => {});
-            }
-
             if (code !== 0) {
               console.error(
                 `[Transcribe] Python Error (code ${code}): ${stderr}`,
               );
-              return resolve({
+              return finish({
                 success: false,
                 error: `トランスクライブエンジンの実行に失敗しました`,
               });
@@ -134,9 +185,9 @@ export function setupTranscriptionHandlers() {
               const result = JSON.parse(stdout.trim());
               // Python 側は { status, lrc } 形式で返すため、共通の { success, error } に正規化する
               if (result?.status === "success") {
-                resolve({ success: true, lrc: result.lrc });
+                finish({ success: true, lrc: result.lrc });
               } else {
-                resolve({
+                finish({
                   success: false,
                   error:
                     typeof result?.message === "string"
@@ -146,7 +197,7 @@ export function setupTranscriptionHandlers() {
               }
             } catch (e) {
               console.error(`[Transcribe] JSON Parse Error: ${stdout}`);
-              resolve({
+              finish({
                 success: false,
                 error: "トランスクライブエンジンの出力解析に失敗しました",
               });
@@ -162,7 +213,7 @@ export function setupTranscriptionHandlers() {
           debugLog(`[Transcribe] Remote URL detected. Downloading...`);
           const tempPath = path.join(
             app.getPath("temp"),
-            `badwave_transcribe_${Date.now()}.mp3`,
+            `badwave_transcribe_${crypto.randomUUID()}.mp3`,
           );
 
           downloadToFile(audioPath, tempPath)

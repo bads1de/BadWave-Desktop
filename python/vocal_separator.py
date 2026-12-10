@@ -30,16 +30,16 @@ def get_optimal_separator(output_dir: str, backend: str = "auto") -> Separator:
     # バックエンドが強制指定されている場合
     if backend != "auto":
         if backend == "cuda":
-            print("[INFO] Using CUDA backend (forced)")
+            print("[INFO] Using CUDA backend (forced)", file=sys.stderr)
             return Separator(output_dir=output_dir, output_format="MP3", use_cuda=True)
         elif backend == "directml":
-            print("[INFO] Using DirectML backend (forced)")
+            print("[INFO] Using DirectML backend (forced)", file=sys.stderr)
             return Separator(output_dir=output_dir, output_format="MP3", use_directml=True)
         elif backend == "coreml":
-            print("[INFO] Using Core ML backend (forced)")
+            print("[INFO] Using Core ML backend (forced)", file=sys.stderr)
             return Separator(output_dir=output_dir, output_format="MP3", use_coreml=True)
         elif backend == "cpu":
-            print("[INFO] Using CPU backend (forced)")
+            print("[INFO] Using CPU backend (forced)", file=sys.stderr)
             return Separator(output_dir=output_dir, output_format="MP3", use_cpu=True)
 
     platform = sys.platform
@@ -53,7 +53,7 @@ def get_optimal_separator(output_dir: str, backend: str = "auto") -> Separator:
                 output_format="MP3",
                 use_cuda=True,
             )
-            print("[INFO] Using CUDA backend (NVIDIA GPU)")
+            print("[INFO] Using CUDA backend (NVIDIA GPU)", file=sys.stderr)
             return separator
         except Exception:
             pass
@@ -65,7 +65,7 @@ def get_optimal_separator(output_dir: str, backend: str = "auto") -> Separator:
                 output_format="MP3",
                 use_directml=True,
             )
-            print("[INFO] Using DirectML backend (AMD/Intel GPU)")
+            print("[INFO] Using DirectML backend (AMD/Intel GPU)", file=sys.stderr)
             return separator
         except Exception:
             pass
@@ -76,7 +76,7 @@ def get_optimal_separator(output_dir: str, backend: str = "auto") -> Separator:
             output_format="MP3",
             use_cpu=True,
         )
-        print("[INFO] Using CPU backend")
+        print("[INFO] Using CPU backend", file=sys.stderr)
         return separator
 
     # macOSの場合
@@ -88,7 +88,7 @@ def get_optimal_separator(output_dir: str, backend: str = "auto") -> Separator:
                 output_format="MP3",
                 use_coreml=True,
             )
-            print("[INFO] Using Core ML backend (Apple Silicon)")
+            print("[INFO] Using Core ML backend (Apple Silicon)", file=sys.stderr)
             return separator
         except Exception:
             pass
@@ -99,7 +99,7 @@ def get_optimal_separator(output_dir: str, backend: str = "auto") -> Separator:
             output_format="MP3",
             use_cpu=True,
         )
-        print("[INFO] Using CPU backend (Intel Mac)")
+        print("[INFO] Using CPU backend (Intel Mac)", file=sys.stderr)
         return separator
 
     # Linuxの場合
@@ -111,7 +111,7 @@ def get_optimal_separator(output_dir: str, backend: str = "auto") -> Separator:
                 output_format="MP3",
                 use_cuda=True,
             )
-            print("[INFO] Using CUDA backend (NVIDIA GPU)")
+            print("[INFO] Using CUDA backend (NVIDIA GPU)", file=sys.stderr)
             return separator
         except Exception:
             pass
@@ -122,7 +122,7 @@ def get_optimal_separator(output_dir: str, backend: str = "auto") -> Separator:
             output_format="MP3",
             use_cpu=True,
         )
-        print("[INFO] Using CPU backend")
+        print("[INFO] Using CPU backend", file=sys.stderr)
         return separator
 
     # その他のプラットフォーム
@@ -132,7 +132,7 @@ def get_optimal_separator(output_dir: str, backend: str = "auto") -> Separator:
             output_format="MP3",
             use_cpu=True,
         )
-        print(f"[INFO] Unknown platform ({platform}), using CPU backend")
+        print(f"[INFO] Unknown platform ({platform}), using CPU backend", file=sys.stderr)
         return separator
 
 
@@ -239,180 +239,3 @@ if __name__ == "__main__":
 
     result = separate_vocals(input_path, args.output_dir, args.model, args.backend)
     print(json.dumps(result))
-
-
-"""
-================================================================================
-【Windows専用の現状とクロスプラットフォーム拡張方法】
-================================================================================
-
-■ 現在のWindows専用部分
-
-1. バックエンド固定
-   - use_directml=True でAMD/Intel GPUを強制使用
-   - NVIDIA GPU (CUDA) や Mac (Core ML) では動作しない
-   - コード: Separator(output_dir=..., use_directml=True)
-
-2. ファイルパス処理
-   - Windowsドライブ文字（C:など）の処理がWindows固有
-   - input_path[2] == ":" はWindowsパス前提
-   - file:// URLのパースがWindows向け
-
-
-■ 拡張方法: CUDA対応
-
-【前提条件】
-- NVIDIA GPU (Compute Capability 3.5以上)
-- CUDA Toolkit 11.8+ と cuDNN
-- PyTorch with CUDA
-
-【インストール】
-```bash
-pip install audio-separator[cuda]
-# または
-pip install onnxruntime-gpu  # CUDA対応のONNX Runtime
-```
-
-【使用方法】
-```python
-separator = Separator(
-    output_dir=output_dir,
-    output_format="MP3",
-    use_cuda=True,  # CUDAを有効化
-)
-```
-
-【コマンドライン】
-```bash
-python vocal_separator.py input.mp3 --backend cuda
-```
-
-
-■ 拡張方法: macOS対応 (Apple Silicon)
-
-【前提条件】
-- Apple Silicon Mac (M1/M2/M3)
-- macOS 12.0+
-
-【インストール】
-```bash
-pip install audio-separator[coreml]
-# または
-pip install onnxruntime-silicon  # Apple Silicon用
-```
-
-【使用方法】
-```python
-separator = Separator(
-    output_dir=output_dir,
-    output_format="MP3",
-    use_coreml=True,  # Core MLを有効化
-)
-```
-
-【コマンドライン】
-```bash
-python vocal_separator.py input.mp3 --backend coreml
-```
-
-
-■ 拡張方法: Linux対応
-
-【前提条件】
-- NVIDIA GPU + CUDA (推奨)
-- または CPUのみ
-
-【インストール】
-```bash
-pip install audio-separator
-pip install onnxruntime-gpu  # GPU使用時
-# または
-pip install onnxruntime  # CPUのみ
-```
-
-【使用方法】
-```python
-separator = Separator(
-    output_dir=output_dir,
-    output_format="MP3",
-    use_cuda=True,  # GPU使用時
-    # use_cpu=True  # CPU使用時
-)
-```
-
-
-■ 各バックエンドの優先順位（推奨）
-
-Windows:
-  1. CUDA (NVIDIA GPU) - 最速
-  2. DirectML (AMD/Intel GPU) - 中速
-  3. CPU - 最遅
-
-macOS:
-  1. Core ML (Apple Silicon) - 最速
-  2. CPU - 遅い
-
-Linux:
-  1. CUDA (NVIDIA GPU) - 最速
-  2. CPU - 遅い
-
-
-■ 既存コードの修正ポイントまとめ
-
-1. importに sys を追加
-   - プラットフォーム検出に使用
-
-2. get_optimal_separator() 関数を追加
-   - プラットフォーム検出
-   - バックエンドの自動選択
-   - フォールバック処理
-
-3. file:// URL処理を修正
-   - urllib.parse.urlparse() を使用
-   - Windows固有処理を条件分岐
-
-4. コマンドライン引数に --backend を追加
-   - ユーザーがバックエンドを強制指定可能
-
-
-■ 依存関係のrequirements.txt例
-
-```
-# 共通
-audio-separator>=0.30.0
-
-# Windows + NVIDIA GPU
-onnxruntime-gpu>=1.16.0
-
-# Windows + AMD/Intel GPU (DirectML)
-onnxruntime-directml>=1.16.0
-
-# macOS (Apple Silicon)
-onnxruntime-silicon>=1.16.0
-
-# Linux + NVIDIA GPU
-onnxruntime-gpu>=1.16.0
-
-# CPUのみ (どのプラットフォームでも)
-onnxruntime>=1.16.0
-```
-
-
-■ 注意事項
-
-1. ONNX Runtimeのバージョン
-   - 異なるバックエンドのONNX Runtimeは同時にインストールできない
-   - 使用するバックエンドに応じて適切なパッケージを選ぶ
-
-2. モデルファイル
-   - .onnxモデルはバックエンドに依存しない
-   - 同じモデルファイルをどのプラットフォームでも使用可能
-
-3. パフォーマンス
-   - CPU: 遅いがどこでも動作
-   - DirectML: Windows AMD/Intel GPUで中程度
-   - CUDA: NVIDIA GPUで最速
-   - Core ML: Apple Siliconで最速
-
-================================================================================
-"""
