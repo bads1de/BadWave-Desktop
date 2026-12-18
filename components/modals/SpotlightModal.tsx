@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useCallback, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { Dialog } from "@/components/ui/dialog";
 import { X } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
@@ -8,61 +8,40 @@ import { cn } from "@/libs/utils";
 import { DURATIONS } from "@/constants";
 
 const SpotlightModal = () => {
-  const { isOpen, onClose } = useSpotlightModal();
+  const isOpen = useSpotlightModal((state) => state.isOpen);
+  const onClose = useSpotlightModal((state) => state.onClose);
   const selectedItem = useSpotlightModal((state) => state.selectedItem);
   const videoRef = useRef<HTMLVideoElement | null>(null);
-  const bgVideoRef = useRef<HTMLVideoElement | null>(null);
-  const { volume } = useVolumeStore();
+  const volume = useVolumeStore((state) => state.volume);
+  const volumeRef = useRef(volume);
+  volumeRef.current = volume;
   const [isLoading, setIsLoading] = useState(true);
 
-  // Sync background video with main video
-  const setupVideoSync = useCallback(() => {
-    const mainVideo = videoRef.current;
-    const bgVideo = bgVideoRef.current;
-
-    if (!mainVideo || !bgVideo) return () => {};
-
-    const syncPlay = () => bgVideo.play().catch(() => {});
-    const syncPause = () => bgVideo.pause();
-    const syncTime = () => {
-      if (Math.abs(bgVideo.currentTime - mainVideo.currentTime) > 0.2) {
-        bgVideo.currentTime = mainVideo.currentTime;
-      }
-    };
-
-    mainVideo.addEventListener("play", syncPlay);
-    mainVideo.addEventListener("pause", syncPause);
-    mainVideo.addEventListener("timeupdate", syncTime);
-    mainVideo.addEventListener("seeking", syncTime);
-
-    return () => {
-      mainVideo.removeEventListener("play", syncPlay);
-      mainVideo.removeEventListener("pause", syncPause);
-      mainVideo.removeEventListener("timeupdate", syncTime);
-      mainVideo.removeEventListener("seeking", syncTime);
-    };
-  }, []);
-
-  // Handle video playback and sync
+  // モーダル開閉・曲切り替え時の動画再生制御（音量変更で再ロード・再再生しない）
   useEffect(() => {
+    const mainVideo = videoRef.current;
     if (!isOpen) {
-      videoRef.current?.pause();
-      bgVideoRef.current?.pause();
+      mainVideo?.pause();
       return;
     }
 
     setIsLoading(true);
-    const mainVideo = videoRef.current;
     if (!mainVideo) return;
 
-    mainVideo.volume = (volume ?? 1) * 0.5;
+    mainVideo.volume = (volumeRef.current ?? 1) * 0.5;
     mainVideo.play().catch((error) => console.error("Playback failed:", error));
+  }, [isOpen, selectedItem?.id]);
 
-    const cleanup = setupVideoSync();
-    return cleanup;
-  }, [isOpen, selectedItem?.id, volume, setupVideoSync]);
+  // 音量変更時は動画要素の volume のみ更新する
+  useEffect(() => {
+    if (!isOpen || !videoRef.current) return;
+    videoRef.current.volume = (volume ?? 1) * 0.5;
+  }, [volume, isOpen]);
 
   if (!selectedItem) return null;
+
+  const posterUrl =
+    selectedItem.local_thumbnail_path || selectedItem.thumbnail_path;
 
   return (
     <Dialog open={isOpen} onOpenChange={onClose}>
@@ -75,12 +54,12 @@ const SpotlightModal = () => {
             className="fixed inset-0 bg-[#0a0a0f]/95 z-[100] backdrop-blur-xl transition-all duration-500 font-mono flex items-center justify-center p-4 md:p-10 lg:p-16 overflow-hidden"
           >
             {/* Background Decor (Grid) */}
-            <div 
-              className="absolute inset-0 opacity-[0.03] pointer-events-none" 
-              style={{ 
+            <div
+              className="absolute inset-0 opacity-[0.03] pointer-events-none"
+              style={{
                 backgroundImage: `linear-gradient(rgba(var(--theme-500), 0.5) 1px, transparent 1px), linear-gradient(90deg, rgba(var(--theme-500), 0.5) 1px, transparent 1px)`,
-                backgroundSize: '100px 100px'
-              }} 
+                backgroundSize: "100px 100px",
+              }}
             />
 
             <motion.div
@@ -107,16 +86,20 @@ const SpotlightModal = () => {
               <div className="w-full md:w-[60%] lg:w-[65%] bg-[#050508] relative overflow-hidden flex items-center justify-center shrink-0 border-r border-theme-500/10">
                 {selectedItem.video_path && (
                   <>
-                    {/* Synchronized Background Blur Layer */}
+                    {/* Ambient Background Layer (静止画またはグラデーションで 2 本目動画の同時再生を廃止) */}
                     <div className="absolute inset-0 overflow-hidden pointer-events-none opacity-40">
-                      <video
-                        ref={bgVideoRef}
-                        src={selectedItem.video_path}
-                        muted
-                        loop
-                        playsInline
-                        className="w-full h-full object-cover blur-3xl scale-110 saturate-150"
-                      />
+                      {posterUrl ? (
+                        <div
+                          aria-hidden="true"
+                          style={{ backgroundImage: `url("${posterUrl}")` }}
+                          className="w-full h-full bg-cover bg-center blur-3xl scale-110 saturate-150"
+                        />
+                      ) : (
+                        <div
+                          aria-hidden="true"
+                          className="w-full h-full bg-[radial-gradient(circle_at_center,rgba(var(--theme-500),0.22),transparent_70%)]"
+                        />
+                      )}
                     </div>
 
                     {/* Scanlines Decor */}
@@ -192,7 +175,7 @@ const SpotlightModal = () => {
                         </h3>
                       </div>
                     </div>
-                    
+
                     <div className="inline-block px-5 py-2 border border-theme-500/30 bg-theme-500/5 text-theme-400 text-[10px] font-black uppercase tracking-[0.4em] shadow-[inset_0_0_15px_rgba(var(--theme-500),0.05)]">
                        SECTOR: {selectedItem.genre}
                     </div>
@@ -208,7 +191,7 @@ const SpotlightModal = () => {
                          {selectedItem.title}
                        </h2>
                     </div>
-                    
+
                     <div className="relative p-8 bg-theme-500/[0.02] border border-theme-500/10 group/desc overflow-hidden">
                        <div className="absolute top-0 left-0 w-3 h-px bg-theme-500" />
                        <div className="absolute top-0 left-0 w-px h-3 bg-theme-500" />

@@ -4,6 +4,7 @@ import useVolumeStore from "@/hooks/stores/useVolumeStore";
 import usePlaybackStateStore, {
   POSITION_SAVE_INTERVAL_MS,
 } from "@/hooks/stores/usePlaybackStateStore";
+import useAudioTimeStore from "@/hooks/stores/useAudioTimeStore";
 import { isLocalFilePath, toFileUrl } from "@/libs/songUtils";
 import { formatTime } from "@/libs/utils";
 import { Song } from "@/types";
@@ -32,12 +33,16 @@ const useAudioPlayer = (songUrl: string, song?: Song) => {
   const [isPlaying, setIsPlaying] = useState(() =>
     audio ? !audio.paused : false
   );
-  const [currentTime, setCurrentTime] = useState(() =>
-    audio ? audio.currentTime : 0
-  );
   const [duration, setDuration] = useState(() =>
     audio ? audio.duration || 0 : 0
   );
+
+  // マウント時の現在時刻を軽量ストアへ同期
+  useEffect(() => {
+    if (audio) {
+      useAudioTimeStore.getState().setCurrentTime(audio.currentTime || 0);
+    }
+  }, [audio]);
 
   const activeId = usePlayer((state) => state.activeId);
   const ids = usePlayer((state) => state.ids);
@@ -57,7 +62,6 @@ const useAudioPlayer = (songUrl: string, song?: Song) => {
     (state) => state.updatePosition
   );
   const savedSongId = usePlaybackStateStore((state) => state.songId);
-  const savedPosition = usePlaybackStateStore((state) => state.position);
   const playbackStateHydrated = usePlaybackStateStore(
     (state) => state.hasHydrated
   );
@@ -72,6 +76,7 @@ const useAudioPlayer = (songUrl: string, song?: Song) => {
   const activeIdRef = useLatestRef(activeId);
   const idsRef = useLatestRef(ids);
   const savePlaybackStateRef = useLatestRef(savePlaybackState);
+  const volumeRef = useLatestRef(volume);
 
   // audio.loopをisRepeatingと同期（リピート時はブラウザネイティブで処理）
   useEffect(() => {
@@ -93,7 +98,7 @@ const useAudioPlayer = (songUrl: string, song?: Song) => {
     (time: number) => {
       if (audio) {
         audio.currentTime = time;
-        setCurrentTime(time);
+        useAudioTimeStore.getState().setCurrentTime(time);
         const currentActiveId = activeIdRef.current;
         if (currentActiveId) {
           savePlaybackStateRef.current?.(
@@ -193,7 +198,8 @@ const useAudioPlayer = (songUrl: string, song?: Song) => {
   useEffect(() => {
     if (!audio) return;
 
-    const handleTimeUpdate = () => setCurrentTime(audio.currentTime);
+    const handleTimeUpdate = () =>
+      useAudioTimeStore.getState().setCurrentTime(audio.currentTime);
     const handleLoadedMetadata = () => setDuration(audio.duration);
     // audio.loop=true の時は ended イベントが発火しないため、次曲処理のみ
     const handleEnded = () => {
@@ -289,7 +295,8 @@ const useAudioPlayer = (songUrl: string, song?: Song) => {
     // MediaElementSource 用。これを外すと media が tainted になり無音になる
     el.crossOrigin = "anonymous";
     el.currentTime = 0;
-    el.volume = volume;
+    useAudioTimeStore.getState().setCurrentTime(0);
+    el.volume = volumeRef.current ?? 0.5;
 
     if (isLocalFile) {
       const localUrl = toFileUrl(songUrl);
@@ -301,7 +308,7 @@ const useAudioPlayer = (songUrl: string, song?: Song) => {
     } else {
       el.src = songUrl;
     }
-  }, [songUrl, isLocalFile, song?.id, engine, volume]);
+  }, [songUrl, isLocalFile, song?.id, engine, volumeRef]);
 
   // 再生位置の自動保存
   useEffect(() => {
@@ -350,10 +357,13 @@ const useAudioPlayer = (songUrl: string, song?: Song) => {
       return;
     }
 
+    const savedPosition = usePlaybackStateStore.getState?.()?.position ?? 0;
+
     if (savedSongId === activeId && savedPosition > 0) {
       const handleCanPlay = () => {
         if (!hasRestoredRef.current && savedPosition > 0) {
           audio.currentTime = savedPosition;
+          useAudioTimeStore.getState().setCurrentTime(savedPosition);
           hasRestoredRef.current = true;
         }
       };
@@ -365,23 +375,16 @@ const useAudioPlayer = (songUrl: string, song?: Song) => {
     audio,
     playbackStateHydrated,
     savedSongId,
-    savedPosition,
     activeId,
   ]);
 
-  const formattedCurrentTime = useMemo(
-    () => formatTime(currentTime),
-    [currentTime]
-  );
   const formattedDuration = useMemo(
     () => formatTime(duration),
     [duration]
   );
 
   return {
-    formattedCurrentTime,
     formattedDuration,
-    currentTime,
     duration,
     isPlaying,
     isRepeating,

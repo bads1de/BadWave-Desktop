@@ -37,6 +37,12 @@ beforeEach(() => {
   mockIsPlaying = false;
   rafCallback = null;
 
+  const useMainAnalyser = require("@/hooks/audio/useMainAnalyser").default;
+  useMainAnalyser.mockImplementation(() => ({
+    analyser: mockAnalyser,
+    isPlaying: mockIsPlaying,
+  }));
+
   global.requestAnimationFrame = mockRaf;
   global.cancelAnimationFrame = mockCancelRaf;
 
@@ -161,5 +167,29 @@ describe("CyberArtFallback", () => {
 
   it("should memo the component", () => {
     expect(CyberArtFallback.displayName).toBe("CyberArtFallback");
+  });
+
+  it("should draw only one frame and stop rAF loop when not playing", () => {
+    mockIsPlaying = false;
+    render(<CyberArtFallback />);
+
+    expect(mockRaf).toHaveBeenCalledTimes(1);
+    if (rafCallback) {
+      rafCallback(0);
+    }
+
+    expect(mockRaf).toHaveBeenCalledTimes(1);
+  });
+
+  it("should continue rAF loop across frames when playing", () => {
+    mockIsPlaying = true;
+    render(<CyberArtFallback />);
+
+    expect(mockRaf).toHaveBeenCalledTimes(1);
+    if (rafCallback) {
+      rafCallback(0);
+    }
+
+    expect(mockRaf).toHaveBeenCalledTimes(2);
   });
 });

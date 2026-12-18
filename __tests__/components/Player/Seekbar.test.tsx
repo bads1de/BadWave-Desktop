@@ -53,4 +53,13 @@ describe("SeekBar", () => {
     const slider = screen.getByRole("slider");
     expect(slider).toHaveValue("0");
   });
+
+  it("進捗バーに width ではなく transform: scaleX を使用する", () => {
+    const { container } = render(
+      <SeekBar currentTime={90} duration={180} onSeek={mockOnSeek} />,
+    );
+    const progressBar = container.querySelector(".origin-left") as HTMLElement;
+    expect(progressBar).not.toBeNull();
+    expect(progressBar.style.transform).toBe("scaleX(0.5)");
+  });
 });

@@ -2,15 +2,13 @@
  * @jest-environment jsdom
  */
 import React from "react";
-import { render, screen } from "@testing-library/react";
+import { act, render, screen } from "@testing-library/react";
 import PlayerContent from "@/components/player/PlayerContent";
+import useAudioTimeStore from "@/hooks/stores/useAudioTimeStore";
 
-// Mock all the hooks and child components used by PlayerContent
-jest.mock("@/hooks/audio/useAudioPlayer", () => () => ({
-  formattedCurrentTime: "0:00",
-  formattedDuration: "3:30",
-  currentTime: 0,
+const mockUseAudioPlayer = jest.fn(() => ({
   duration: 210,
+  formattedDuration: "3:30",
   isPlaying: false,
   handlePlay: jest.fn(),
   handleSeek: jest.fn(),
@@ -20,6 +18,12 @@ jest.mock("@/hooks/audio/useAudioPlayer", () => () => ({
   toggleShuffle: jest.fn(),
   isRepeating: false,
   isShuffling: false,
+}));
+
+// Mock all the hooks and child components used by PlayerContent
+jest.mock("@/hooks/audio/useAudioPlayer", () => ({
+  __esModule: true,
+  default: () => mockUseAudioPlayer(),
 }));
 
 jest.mock("@/hooks/audio/useAudioEqualizer", () => () => {});
@@ -86,6 +90,13 @@ const mockPlaylists = [
 ];
 
 describe("PlayerContent", () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    act(() => {
+      useAudioTimeStore.getState().reset();
+    });
+  });
+
   it("should render player controls", () => {
     render(<PlayerContent song={mockSong as any} playlists={mockPlaylists as any} />);
     expect(screen.getByTestId("media-item")).toBeInTheDocument();
@@ -97,5 +108,19 @@ describe("PlayerContent", () => {
     render(<PlayerContent song={mockSong as any} playlists={mockPlaylists as any} />);
     // Should have shuffle, previous, play/pause, next, repeat controls
     expect(screen.getByTestId("media-item")).toBeInTheDocument();
+  });
+
+  it("useAudioTimeStore が更新されても PlayerContent 本体は再レンダリングせず時刻表示だけ更新する", () => {
+    render(<PlayerContent song={mockSong as any} playlists={mockPlaylists as any} />);
+
+    expect(mockUseAudioPlayer).toHaveBeenCalledTimes(1);
+    expect(screen.getByText("0:00")).toBeInTheDocument();
+
+    act(() => {
+      useAudioTimeStore.getState().setCurrentTime(42);
+    });
+
+    expect(screen.getByText("0:42")).toBeInTheDocument();
+    expect(mockUseAudioPlayer).toHaveBeenCalledTimes(1);
   });
 });

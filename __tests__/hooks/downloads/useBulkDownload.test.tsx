@@ -237,4 +237,70 @@ describe("useBulkDownload", () => {
     expect(mockDeleteSong).toHaveBeenCalledTimes(1);
     expect(result.current.isDeleting).toBe(false);
   });
+
+  it("全曲に is_downloaded (boolean) が含まれる場合、初回チェックで checkStatus IPC を呼ばない", async () => {
+    const songsWithStatus = [
+      { ...mockSongs[0], is_downloaded: true },
+      { ...mockSongs[1], is_downloaded: false },
+    ];
+
+    const { result } = renderHook(() => useBulkDownload(songsWithStatus), {
+      wrapper: createWrapper(),
+    });
+
+    await waitFor(() => {
+      expect(result.current.downloadedSongsCount).toBe(1);
+      expect(result.current.isAllDownloaded).toBe(false);
+    });
+
+    expect(mockCheckStatus).not.toHaveBeenCalled();
+  });
+
+  it("is_downloaded が混在する場合、undefined の曲のみ checkStatus IPC を呼ぶ", async () => {
+    const mixedSongs = [
+      { ...mockSongs[0], is_downloaded: true },
+      { ...mockSongs[1], is_downloaded: undefined },
+      { ...mockSongs[0], id: "3", is_downloaded: false },
+    ];
+    mockCheckStatus.mockResolvedValue({ isDownloaded: true, localPath: "/p" });
+
+    const { result } = renderHook(() => useBulkDownload(mixedSongs), {
+      wrapper: createWrapper(),
+    });
+
+    await waitFor(() => {
+      expect(result.current.downloadedSongsCount).toBe(2);
+    });
+
+    expect(mockCheckStatus).toHaveBeenCalledTimes(1);
+    expect(mockCheckStatus).toHaveBeenCalledWith("2");
+  });
+
+  it("refresh() を呼ぶと is_downloaded が付いていても checkStatus IPC で最新状態を再取得する", async () => {
+    const songsWithStatus = [
+      { ...mockSongs[0], is_downloaded: false },
+      { ...mockSongs[1], is_downloaded: false },
+    ];
+
+    const { result } = renderHook(() => useBulkDownload(songsWithStatus), {
+      wrapper: createWrapper(),
+    });
+
+    await waitFor(() => {
+      expect(result.current.downloadedSongsCount).toBe(0);
+    });
+    expect(mockCheckStatus).not.toHaveBeenCalled();
+
+    mockCheckStatus.mockResolvedValue({ isDownloaded: true, localPath: "/p" });
+
+    await act(async () => {
+      result.current.refresh();
+    });
+
+    await waitFor(() => {
+      expect(result.current.downloadedSongsCount).toBe(2);
+      expect(result.current.isAllDownloaded).toBe(true);
+    });
+    expect(mockCheckStatus).toHaveBeenCalledTimes(2);
+  });
 });

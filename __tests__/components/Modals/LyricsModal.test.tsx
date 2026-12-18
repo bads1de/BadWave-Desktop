@@ -170,4 +170,26 @@ describe("LyricsModal (Single useAudioPlayer integration)", () => {
 
     expect(mockUseAudioPlayer).toHaveBeenCalledTimes(1);
   });
+
+  it("isOpen が false のときはモーダル中身（SyncedLyrics / コントロール）をマウントしない", () => {
+    mockModalIsOpen = false;
+
+    render(
+      <LyricsModal
+        song={mockSong}
+        isPlaying={false}
+        duration={210}
+        formattedDuration="3:30"
+        handlePlay={jest.fn()}
+        handleSeek={jest.fn()}
+        onPlayNext={jest.fn()}
+        onPlayPrevious={jest.fn()}
+      />
+    );
+
+    expect(screen.queryByTestId("synced-lyrics")).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Play" }),
+    ).not.toBeInTheDocument();
+  });
 });

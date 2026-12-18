@@ -1,4 +1,4 @@
-import { useState, useRef, useCallback, useMemo } from "react";
+import { useState, useRef, useCallback } from "react";
 import { Song } from "@/types";
 import usePlayer from "./usePlayer";
 import { createClient } from "@/libs/supabase/client";
@@ -17,10 +17,13 @@ const DEFAULT_COOLDOWN = 1000;
  */
 // プレイヤーの再生イベントを処理するカスタムフック
 const useOnPlay = (songs: Song[]) => {
-  const player = usePlayer();
-  const supabase = createClient();
+  const play = usePlayer((state) => state.play);
+  const playSongWithData = usePlayer((state) => state.playSongWithData);
+  const setId = usePlayer((state) => state.setId);
+  const setIds = usePlayer((state) => state.setIds);
+  const [supabase] = useState(() => createClient());
   const { isOnline } = useNetworkStatus();
-  const [lastPlayTime, setLastPlayTime] = useState<number>(0);
+  const lastPlayTimeRef = useRef<number>(0);
   const cooldownRef = useRef<boolean>(false);
   const pendingPlayRef = useRef<string | null>(null);
   const playHistory = usePlayHistory();
@@ -40,11 +43,11 @@ const useOnPlay = (songs: Song[]) => {
         // 曲データ、activeId、idsを同時に設定
         // これによりPlayer.tsxがレンダリングされる際にlocalSongが必ず利用可能になる
         if (targetSong) {
-          player.playSongWithData(targetSong, allIds);
+          playSongWithData(targetSong, allIds);
         } else {
           // 曲データがない場合は従来の方法でIDのみ設定
-          player.setId(id);
-          player.setIds(allIds);
+          setId(id);
+          setIds(allIds);
         }
 
         // オフライン時はプレイカウント更新をスキップ
@@ -68,7 +71,7 @@ const useOnPlay = (songs: Song[]) => {
         console.error("エラーが発生しました:", error);
       }
     },
-    [player, songs, supabase, playHistory]
+    [playSongWithData, setId, setIds, songs, supabase, playHistory]
   );
 
   const onPlay = useCallback(
@@ -82,17 +85,17 @@ const useOnPlay = (songs: Song[]) => {
       }
 
       // 前回の再生からクールダウン時間が経過していない場合、再生をペンディングする
-      if (currentTime - lastPlayTime < DEFAULT_COOLDOWN) {
+      if (currentTime - lastPlayTimeRef.current < DEFAULT_COOLDOWN) {
         pendingPlayRef.current = id;
         return;
       }
 
       // クールダウンフラグを設定し、最終再生時間を更新
       cooldownRef.current = true;
-      setLastPlayTime(currentTime);
+      lastPlayTimeRef.current = currentTime;
 
       // 再生を開始し、処理を実行
-      player.play();
+      play();
       await processPlay(id);
 
       // クールダウン後の処理
@@ -105,7 +108,7 @@ const useOnPlay = (songs: Song[]) => {
         }
       }, DEFAULT_COOLDOWN);
     },
-    [lastPlayTime, player, songs, supabase, processPlay]
+    [play, processPlay]
   );
 
   // デバウンスされた再生関数を返す（初回は即時実行、以降はデバウンス）

@@ -1,6 +1,9 @@
 import * as fs from "fs";
 import * as path from "path";
-import { scanMusicLibrary } from "@/electron/lib/library-scan";
+import {
+  scanMusicLibrary,
+  sanitizeFileMetadata,
+} from "@/electron/lib/library-scan";
 import type { MusicLibrary } from "@/types/local";
 
 jest.mock("fs", () => ({
@@ -167,5 +170,94 @@ describe("electron/lib/library-scan", () => {
     expect(phases[0]).toBe("scanning");
     expect(phases).toContain("analyzing");
     expect(phases).not.toContain("complete");
+  });
+
+  describe("sanitizeFileMetadata", () => {
+    it("common.picture や native・余剰フィールドを除去し必要な 5 項目のみ残す", () => {
+      const raw = {
+        common: {
+          title: "Test Title",
+          artist: "Test Artist",
+          album: "Test Album",
+          genre: ["Synthwave", 123, "City Pop"],
+          picture: [{ format: "image/jpeg", data: new Uint8Array([1, 2, 3]) }],
+          year: 2025,
+        },
+        format: {
+          duration: 185.5,
+          bitrate: 320000,
+          sampleRate: 44100,
+        },
+        native: {
+          "ID3v2.3": [{ id: "APIC", value: { data: new Uint8Array([9, 8, 7]) } }],
+        },
+        quality: { warnings: [] },
+      };
+
+      const sanitized = sanitizeFileMetadata(raw);
+
+      expect(sanitized).toEqual({
+        common: {
+          title: "Test Title",
+          artist: "Test Artist",
+          album: "Test Album",
+          genre: ["Synthwave", "City Pop"],
+        },
+        format: {
+          duration: 185.5,
+        },
+      });
+      expect((sanitized as any).native).toBeUndefined();
+      expect((sanitized as any).quality).toBeUndefined();
+      expect((sanitized.common as any)?.picture).toBeUndefined();
+      expect((sanitized.format as any)?.bitrate).toBeUndefined();
+    });
+
+    it("null や非オブジェクト、無効な値は空オブジェクトとして安全に扱う", () => {
+      expect(sanitizeFileMetadata(null)).toEqual({});
+      expect(sanitizeFileMetadata(undefined)).toEqual({});
+      expect(sanitizeFileMetadata("invalid")).toEqual({});
+      expect(
+        sanitizeFileMetadata({
+          common: { genre: [] },
+          format: { duration: Number.NaN },
+        }),
+      ).toEqual({});
+    });
+
+    it("scanMusicLibrary の差分再利用時に過去キャッシュの picture / native を除去する", async () => {
+      const a = path.join(dir, "a.mp3");
+      const prev: MusicLibrary = {
+        directoryPath: dir,
+        files: {
+          [a]: {
+            lastModified: 1000,
+            metadata: {
+              common: {
+                title: "Cached A",
+                picture: [{ format: "image/png", data: Buffer.from([1, 2]) }],
+              },
+              format: { duration: 120, bitrate: 192000 },
+              native: { ID3v2: [] },
+            } as any,
+          },
+        },
+      };
+
+      (fs.promises.readdir as jest.Mock).mockResolvedValue([file("a.mp3")]);
+      (fs.promises.stat as jest.Mock).mockResolvedValue({ mtimeMs: 1000 });
+
+      const result = await scanMusicLibrary(dir, prev);
+
+      expect(result.currentLibrary.files[a].metadata).toEqual({
+        common: { title: "Cached A" },
+        format: { duration: 120 },
+      });
+      expect(result.filesWithMetadata[0].metadata).toEqual({
+        common: { title: "Cached A" },
+        format: { duration: 120 },
+      });
+      expect((prev.files[a].metadata?.common as any)?.picture).toBeDefined();
+    });
   });
 });

@@ -39,4 +39,21 @@ describe("DownloadIndicator", () => {
     const { container } = render(<DownloadIndicator song={downloadedSong} />);
     expect(container.firstChild).toBeInTheDocument();
   });
+
+  it("should skip useDownloadSong IPC by passing null when isDownloaded prop is true", () => {
+    const { container } = render(
+      <DownloadIndicator song={mockSong} isDownloaded={true} />,
+    );
+    expect(useDownloadSong).toHaveBeenCalledWith(null);
+    expect(container.firstChild).toBeInTheDocument();
+  });
+
+  it("should skip useDownloadSong IPC by passing null when isDownloaded prop is false", () => {
+    (useDownloadSong as unknown as jest.Mock).mockReturnValue({ isDownloaded: true });
+    const { container } = render(
+      <DownloadIndicator song={mockSong} isDownloaded={false} />,
+    );
+    expect(useDownloadSong).toHaveBeenCalledWith(null);
+    expect(container.firstChild).toBeNull();
+  });
 });

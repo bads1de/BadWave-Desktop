@@ -149,7 +149,7 @@ const SongItem: React.FC<SongItemProps> = memo(({ onClick, data }) => {
                 <span>{data.like_count}_VAL</span>
               </div>
               {/* ダウンロード状態を表示 */}
-              <DownloadIndicator song={data} />
+              <DownloadIndicator song={data} isDownloaded={isDownloaded} />
             </div>
           </div>
         </div>

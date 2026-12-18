@@ -13,9 +13,9 @@ import { isLocalSong } from "@/libs/songUtils";
 
 export interface LyricsModalPlaybackProps {
   isPlaying: boolean;
-  currentTime: number;
+  currentTime?: number;
   duration: number;
-  formattedCurrentTime: string;
+  formattedCurrentTime?: string;
   formattedDuration: string;
   handlePlay: () => void;
   handleSeek: (time: number) => void;
@@ -41,6 +41,10 @@ const LyricsModal: React.FC<LyricsModalProps> = ({
 }) => {
   const isOpen = useLyricsModalStore((s) => s.isOpen);
   const closeModal = useLyricsModalStore((s) => s.closeModal);
+
+  if (!isOpen) {
+    return null;
+  }
 
   // ローカル曲の場合は歌詞がない可能性が高い
   const isLocal = isLocalSong(song);

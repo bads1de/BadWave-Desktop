@@ -4,10 +4,16 @@ import { Song } from "@/types";
 import useOnPlay from "@/hooks/player/useOnPlay";
 import SongListRow from "@/components/song/SongListRow";
 import BulkDownloadButton from "@/components/downloads/BulkDownloadButton";
-import { memo, useCallback } from "react";
+import { CSSProperties, memo, useCallback, useMemo } from "react";
 import useGetLikedSongs from "@/hooks/data/useGetLikedSongs";
 import { useSyncLikedSongs } from "@/hooks/sync/useSyncLikedSongs";
 import { useUser } from "@/hooks/auth/useUser";
+
+const MAX_STAGGER_ITEMS = 12;
+const FADE_IN_DELAY_STYLES: ReadonlyArray<CSSProperties> = Array.from(
+  { length: MAX_STAGGER_ITEMS },
+  (_, index) => ({ animationDelay: `${index * 50}ms` }),
+);
 
 interface SongListContentProps {
   songs?: Song[];
@@ -36,7 +42,10 @@ const SongListContent: React.FC<SongListContentProps> = memo(
 
     const songs = propSongs ?? likedSongs;
     const onPlay = useOnPlay(songs);
-    const displayedSongs = playlistId ? [...songs].reverse() : songs;
+    const displayedSongs = useMemo(
+      () => (playlistId ? [...songs].reverse() : songs),
+      [playlistId, songs],
+    );
 
     // 再生ハンドラをメモ化
     const handlePlay = useCallback(
@@ -103,9 +112,7 @@ const SongListContent: React.FC<SongListContentProps> = memo(
               playlistId={playlistId}
               playlistUserId={playlistUserId}
               className="animate-fade-in"
-              style={{
-                animationDelay: `${index * 50}ms`,
-              }}
+              style={FADE_IN_DELAY_STYLES[index]}
             />
           ))}
         </div>

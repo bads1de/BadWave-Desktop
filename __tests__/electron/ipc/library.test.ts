@@ -176,32 +176,83 @@ describe("IPC: Library", () => {
   });
 
   describe("handle-get-mp3-metadata", () => {
-    it("parses metadata from file", async () => {
-      const filePath = "/music/song1.mp3";
-      const mockMetadata = { common: { title: "Test Song" } };
-      allowDirectory("/music");
+    it("parses metadata with skipCovers: true and strips picture/native", async () => {
+      jest.useFakeTimers();
+      try {
+        const filePath = "/music/song1.mp3";
+        const rawMetadata = {
+          common: {
+            title: "Test Song",
+            artist: "Test Artist",
+            album: "Test Album",
+            genre: ["Pop"],
+            picture: [{ format: "image/jpeg", data: new Uint8Array([1, 2, 3]) }],
+          },
+          format: { duration: 200, bitrate: 320000 },
+          native: { ID3v2: [{ id: "APIC", value: {} }] },
+        };
+        const expectedSanitized = {
+          common: {
+            title: "Test Song",
+            artist: "Test Artist",
+            album: "Test Album",
+            genre: ["Pop"],
+          },
+          format: { duration: 200 },
+        };
 
-      (fs.promises.stat as jest.Mock).mockResolvedValue({ mtimeMs: 1000 });
-      mockStore.get.mockReturnValue(null);
-      (mm.parseFile as jest.Mock).mockResolvedValue(mockMetadata);
+        allowDirectory("/music");
 
-      const result = await invoke("handle-get-mp3-metadata", filePath);
+        (fs.promises.stat as jest.Mock).mockResolvedValue({ mtimeMs: 1000 });
+        mockStore.get.mockReturnValue({
+          directoryPath: "/music",
+          files: {
+            [filePath]: { lastModified: 1000 },
+          },
+        });
+        (mm.parseFile as jest.Mock).mockResolvedValue(rawMetadata);
 
-      expect(result.metadata).toEqual(mockMetadata);
-      expect(result.fromCache).toBe(false);
-      expect(mm.parseFile).toHaveBeenCalledWith(filePath);
+        const result = await invoke("handle-get-mp3-metadata", filePath);
+
+        expect(result.metadata).toEqual(expectedSanitized);
+        expect(result.fromCache).toBe(false);
+        expect(mm.parseFile).toHaveBeenCalledWith(filePath, { skipCovers: true });
+
+        jest.advanceTimersByTime(1000);
+
+        expect(mockStore.set).toHaveBeenCalledWith(
+          "music_library",
+          expect.objectContaining({
+            files: expect.objectContaining({
+              [filePath]: expect.objectContaining({
+                metadata: expectedSanitized,
+                lastModified: 1000,
+              }),
+            }),
+          }),
+        );
+      } finally {
+        jest.useRealTimers();
+      }
     });
 
-    it("returns cached metadata if file not modified", async () => {
+    it("returns sanitized cached metadata if file not modified", async () => {
       const filePath = "/music/song1.mp3";
-      const mockMetadata = { common: { title: "Test Song" } };
+      const cachedRawMetadata = {
+        common: {
+          title: "Test Song",
+          picture: [{ format: "image/jpeg", data: new Uint8Array([1, 2]) }],
+        },
+        format: { duration: 150, bitrate: 128000 },
+        native: { ID3v2: [] },
+      };
 
       (fs.promises.stat as jest.Mock).mockResolvedValue({ mtimeMs: 1000 });
       mockStore.get.mockReturnValue({
         directoryPath: "/music",
         files: {
           [filePath]: {
-            metadata: mockMetadata,
+            metadata: cachedRawMetadata,
             lastModified: 1000,
           },
         },
@@ -209,9 +260,49 @@ describe("IPC: Library", () => {
 
       const result = await invoke("handle-get-mp3-metadata", filePath);
 
-      expect(result.metadata).toEqual(mockMetadata);
+      expect(result.metadata).toEqual({
+        common: { title: "Test Song" },
+        format: { duration: 150 },
+      });
       expect(result.fromCache).toBe(true);
       expect(mm.parseFile).not.toHaveBeenCalled();
+    });
+
+    it("returns sanitized metadata from handle-get-cached-files-with-metadata", async () => {
+      const filePath = "/music/song1.mp3";
+      mockStore.get.mockImplementation((key: string) => {
+        if (key === "music_library") {
+          return {
+            directoryPath: "/music",
+            files: {
+              [filePath]: {
+                lastModified: 1000,
+                metadata: {
+                  common: {
+                    title: "Cached Song",
+                    picture: [{ format: "image/png", data: new Uint8Array([5]) }],
+                  },
+                  native: { ID3v2: [] },
+                },
+              },
+            },
+          };
+        }
+        return undefined;
+      });
+
+      const result = await invoke("handle-get-cached-files-with-metadata");
+
+      expect(result.exists).toBe(true);
+      expect(result.files).toEqual([
+        {
+          path: filePath,
+          lastModified: 1000,
+          metadata: {
+            common: { title: "Cached Song" },
+          },
+        },
+      ]);
     });
 
     it("rejects paths outside allowed music directories", async () => {

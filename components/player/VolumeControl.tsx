@@ -5,8 +5,9 @@ import { HiSpeakerWave, HiSpeakerXMark } from "react-icons/hi2";
 import useVolumeStore from "@/hooks/stores/useVolumeStore";
 import Slider from "./Slider";
 
-const VolumeControl: React.FC = () => {
-  const { volume, setVolume } = useVolumeStore();
+const VolumeControl: React.FC = React.memo(() => {
+  const volume = useVolumeStore((state) => state.volume);
+  const setVolume = useVolumeStore((state) => state.setVolume);
   const [showSlider, setShowSlider] = useState(false);
 
   const VolumeIcon = volume === 0 ? HiSpeakerXMark : HiSpeakerWave;
@@ -34,9 +35,9 @@ const VolumeControl: React.FC = () => {
         size={20}
       />
       <div
-        className={`absolute bottom-full rounded-none mb-6 right-[-8px] transition-all duration-500 z-[100] bg-[#0a0a0f]/95 backdrop-blur-xl p-5 shadow-[0_0_40px_rgba(0,0,0,0.9),0_0_20px_rgba(var(--theme-500),0.15)] border border-theme-500/40 ${
+        className={`absolute bottom-full rounded-none mb-6 right-[-8px] transition-all duration-500 z-[100] bg-[#0a0a0f]/95 p-5 shadow-[0_0_40px_rgba(0,0,0,0.9),0_0_20px_rgba(var(--theme-500),0.15)] border border-theme-500/40 ${
           showSlider
-            ? "opacity-100 transform translate-y-0 scale-100"
+            ? "opacity-100 backdrop-blur-xl transform translate-y-0 scale-100"
             : "opacity-0 pointer-events-none transform translate-y-4 scale-95"
         }`}
       >
@@ -54,6 +55,8 @@ const VolumeControl: React.FC = () => {
       </div>
     </div>
   );
-};
+});
+
+VolumeControl.displayName = "VolumeControl";
 
 export default VolumeControl;

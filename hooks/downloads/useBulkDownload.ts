@@ -17,6 +17,7 @@ interface BulkDownloadState {
 }
 
 const EMPTY_SONGS: Song[] = [];
+const STATUS_CHECK_CONCURRENCY = 10;
 
 /**
  * 複数の曲を一括でダウンロード/削除するフック
@@ -61,41 +62,69 @@ const useBulkDownload = (songs: Song[] = EMPTY_SONGS) => {
   /**
    * 全曲のダウンロード状態をチェック
    */
-  const checkAllDownloadStatus = useCallback(async () => {
-    const gen = ++statusCheckGenRef.current;
+  const checkAllDownloadStatus = useCallback(
+    async (options?: { forceIpc?: boolean }) => {
+      const gen = ++statusCheckGenRef.current;
 
-    if (!electronAPI.isElectron() || songs.length === 0) {
-      if (isMountedRef.current) {
-        setState((prev) => ({
-          ...prev,
-          isAllDownloaded: false,
-          downloadedSongsCount: 0,
-        }));
+      if (!electronAPI.isElectron() || songs.length === 0) {
+        if (isMountedRef.current) {
+          setState((prev) => ({
+            ...prev,
+            isAllDownloaded: false,
+            downloadedSongsCount: 0,
+          }));
+        }
+        return;
       }
-      return;
-    }
 
-    let downloadedCount = 0;
-    for (const song of songs) {
+      const forceIpc = options?.forceIpc ?? false;
+      let downloadedCount = 0;
+      const songsToCheck: Song[] = [];
+
+      if (forceIpc) {
+        songsToCheck.push(...songs);
+      } else {
+        for (const song of songs) {
+          if (typeof song.is_downloaded === "boolean") {
+            if (song.is_downloaded) {
+              downloadedCount++;
+            }
+          } else {
+            songsToCheck.push(song);
+          }
+        }
+      }
+
+      for (let i = 0; i < songsToCheck.length; i += STATUS_CHECK_CONCURRENCY) {
+        if (!isMountedRef.current || statusCheckGenRef.current !== gen) {
+          return;
+        }
+        const chunk = songsToCheck.slice(i, i + STATUS_CHECK_CONCURRENCY);
+        const statuses = await Promise.all(
+          chunk.map((song) => checkDownloadStatus(String(song.id))),
+        );
+        if (!isMountedRef.current || statusCheckGenRef.current !== gen) {
+          return;
+        }
+        for (const status of statuses) {
+          if (status.isDownloaded) {
+            downloadedCount++;
+          }
+        }
+      }
+
       if (!isMountedRef.current || statusCheckGenRef.current !== gen) {
         return;
       }
-      const status = await checkDownloadStatus(String(song.id));
-      if (status.isDownloaded) {
-        downloadedCount++;
-      }
-    }
 
-    if (!isMountedRef.current || statusCheckGenRef.current !== gen) {
-      return;
-    }
-
-    setState((prev) => ({
-      ...prev,
-      isAllDownloaded: downloadedCount === songs.length && songs.length > 0,
-      downloadedSongsCount: downloadedCount,
-    }));
-  }, [songs, checkDownloadStatus]);
+      setState((prev) => ({
+        ...prev,
+        isAllDownloaded: downloadedCount === songs.length && songs.length > 0,
+        downloadedSongsCount: downloadedCount,
+      }));
+    },
+    [songs, checkDownloadStatus],
+  );
 
   // songs が変更されたらダウンロード状態をチェック
   useEffect(() => {
@@ -319,7 +348,7 @@ const useBulkDownload = (songs: Song[] = EMPTY_SONGS) => {
    * 状態を再チェック
    */
   const refresh = useCallback(() => {
-    checkAllDownloadStatus();
+    checkAllDownloadStatus({ forceIpc: true });
   }, [checkAllDownloadStatus]);
 
   return {

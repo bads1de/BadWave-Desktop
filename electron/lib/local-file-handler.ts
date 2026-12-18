@@ -3,15 +3,71 @@ import * as path from "path";
 import { MEDIA_MIME_TYPES } from "../constants";
 import { hasPathTraversal } from "./path-guard";
 
+/** 終了位置未指定の Range リクエスト (bytes=start-) に適用する最大チャンクサイズ (2MB) */
+export const MAX_OPEN_RANGE_CHUNK_SIZE = 2 * 1024 * 1024;
+
+export interface ServeLocalFileOptions {
+  /** 終了位置未指定の Range リクエストの上限チャンクサイズ（テスト用上書き可） */
+  maxOpenRangeChunkSize?: number;
+}
+
 const CORS_HEADERS: Record<string, string> = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Methods": "GET, HEAD, OPTIONS",
   "Access-Control-Allow-Headers": "*",
-  "Access-Control-Expose-Headers": "Content-Length, Content-Range, Accept-Ranges",
+  "Access-Control-Expose-Headers":
+    "Content-Length, Content-Range, Accept-Ranges, ETag",
   // Web Audio / <audio> がカスタムプロトコルを tainted 扱いにしないため
   "Cross-Origin-Resource-Policy": "cross-origin",
   "Cross-Origin-Embedder-Policy": "credentialless",
 };
+
+function buildCacheHeaders(
+  stat: fs.Stats,
+  contentType: string,
+): Record<string, string> {
+  const etag = `"${stat.size}-${Math.floor(stat.mtimeMs)}"`;
+  const cacheControl = contentType.startsWith("image/")
+    ? "public, max-age=3600, must-revalidate"
+    : "private, no-cache";
+  return {
+    ETag: etag,
+    "Cache-Control": cacheControl,
+  };
+}
+
+function isEtagMatched(ifNoneMatch: string | null, etag: string): boolean {
+  if (!ifNoneMatch) return false;
+  return ifNoneMatch.split(",").some((tag) => {
+    const trimmed = tag.trim();
+    return trimmed === "*" || trimmed === etag || trimmed === `W/${etag}`;
+  });
+}
+
+async function readFileRange(
+  filePath: string,
+  start: number,
+  length: number,
+): Promise<Buffer> {
+  const buf = Buffer.allocUnsafe(length);
+  const handle = await fs.promises.open(filePath, "r");
+  try {
+    let totalRead = 0;
+    while (totalRead < length) {
+      const { bytesRead } = await handle.read(
+        buf,
+        totalRead,
+        length - totalRead,
+        start + totalRead,
+      );
+      if (bytesRead === 0) break;
+      totalRead += bytesRead;
+    }
+    return totalRead === length ? buf : buf.subarray(0, totalRead);
+  } finally {
+    await handle.close();
+  }
+}
 
 function resolveFilePath(urlObj: URL): string {
   // badwave://file/<encoded-path>
@@ -44,6 +100,7 @@ function resolveFilePath(urlObj: URL): string {
 export async function serveLocalFile(
   request: Request,
   urlObj: URL,
+  options?: ServeLocalFileOptions,
 ): Promise<Response> {
   try {
     const method = request.method.toUpperCase();
@@ -71,6 +128,11 @@ export async function serveLocalFile(
 
     const fileSize = stat.size;
     const contentType = MEDIA_MIME_TYPES[ext];
+    const cacheHeaders = buildCacheHeaders(stat, contentType);
+    const maxOpenChunk = Math.max(
+      1,
+      options?.maxOpenRangeChunkSize ?? MAX_OPEN_RANGE_CHUNK_SIZE,
+    );
 
     const rangeHeader = request.headers.get("Range");
     if (rangeHeader) {
@@ -92,22 +154,30 @@ export async function serveLocalFile(
       if (parts[0] === "") {
         const suffixLength = parseInt(parts[1], 10);
         end = fileSize - 1;
-        start = fileSize - suffixLength;
+        start = Number.isNaN(suffixLength)
+          ? 0
+          : Math.max(0, Math.min(fileSize - suffixLength, fileSize - 1));
       } else {
-        start = parseInt(parts[0], 10);
-        end = parts[1] ? parseInt(parts[1], 10) : fileSize - 1;
-      }
+        const parsedStart = parseInt(parts[0], 10);
+        start = Number.isNaN(parsedStart)
+          ? 0
+          : Math.max(0, Math.min(parsedStart, fileSize - 1));
 
-      start = Number.isNaN(start)
-        ? 0
-        : Math.max(0, Math.min(start, fileSize - 1));
-      end = Number.isNaN(end)
-        ? fileSize - 1
-        : Math.max(start, Math.min(end, fileSize - 1));
+        if (!parts[1]) {
+          // bytes=start- はチャンク上限でキャップし、大容量ファイルでのメモリスパイク・TTFB遅延を防ぐ
+          end = Math.min(start + maxOpenChunk - 1, fileSize - 1);
+        } else {
+          const parsedEnd = parseInt(parts[1], 10);
+          end = Number.isNaN(parsedEnd)
+            ? fileSize - 1
+            : Math.max(start, Math.min(parsedEnd, fileSize - 1));
+        }
+      }
 
       const chunkSize = end - start + 1;
       const rangeHeaders = {
         ...CORS_HEADERS,
+        ...cacheHeaders,
         "Content-Range": `bytes ${start}-${end}/${fileSize}`,
         "Accept-Ranges": "bytes",
         "Content-Length": String(chunkSize),
@@ -121,22 +191,35 @@ export async function serveLocalFile(
         });
       }
 
-      const buf = Buffer.alloc(chunkSize);
-      const handle = await fs.promises.open(filePath, "r");
-      try {
-        await handle.read(buf, 0, chunkSize, start);
-      } finally {
-        await handle.close();
-      }
+      const buf = await readFileRange(filePath, start, chunkSize);
+      const actualHeaders =
+        buf.length === chunkSize
+          ? rangeHeaders
+          : {
+              ...rangeHeaders,
+              "Content-Length": String(buf.length),
+              "Content-Range": `bytes ${start}-${start + Math.max(0, buf.length - 1)}/${fileSize}`,
+            };
 
       return new Response(buf, {
         status: 206,
-        headers: rangeHeaders,
+        headers: actualHeaders,
+      });
+    }
+
+    if (isEtagMatched(request.headers.get("If-None-Match"), cacheHeaders.ETag)) {
+      return new Response(null, {
+        status: 304,
+        headers: {
+          ...CORS_HEADERS,
+          ...cacheHeaders,
+        },
       });
     }
 
     const headers = {
       ...CORS_HEADERS,
+      ...cacheHeaders,
       "Content-Length": String(fileSize),
       "Content-Type": contentType,
       "Accept-Ranges": "bytes",

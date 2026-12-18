@@ -43,6 +43,8 @@ const CyberArtFallback = memo(() => {
 
     const bufferLength = analyser ? analyser.frequencyBinCount : 128;
     const dataArray = new Uint8Array(bufferLength);
+    const numPoints = 64;
+    const points = Array.from({ length: numPoints }, () => ({ x: 0, y: 0 }));
 
     let time = 0;
 
@@ -120,8 +122,6 @@ const CyberArtFallback = memo(() => {
       const cx = W / 2;
       const cy = H / 2;
       const baseRadius = 140;
-      const numPoints = 64;
-      const points = [];
 
       for (let i = 0; i < numPoints; i++) {
         const angle = (i / numPoints) * Math.PI * 2 - Math.PI / 2;
@@ -134,10 +134,8 @@ const CyberArtFallback = memo(() => {
           : (Math.sin(i * 0.3 + time * 3) + 1) * 0.05;
 
         const r = baseRadius + val * 80;
-        points.push({
-          x: cx + Math.cos(angle) * r,
-          y: cy + Math.sin(angle) * r,
-        });
+        points[i].x = cx + Math.cos(angle) * r;
+        points[i].y = cy + Math.sin(angle) * r;
       }
 
       // Draw smooth curve
@@ -155,7 +153,7 @@ const CyberArtFallback = memo(() => {
       // Outer Glow
       ctx.lineWidth = 4;
       ctx.strokeStyle = `rgba(255, 255, 255, 0.9)`;
-      ctx.shadowBlur = 20;
+      ctx.shadowBlur = 10;
       ctx.shadowColor = `rgba(${primaryStr}, 0.8)`;
       ctx.stroke();
 
@@ -172,13 +170,34 @@ const CyberArtFallback = memo(() => {
       ctx.strokeStyle = `rgba(${secondaryStr}, ${0.4 + activePulse * 0.4})`;
       ctx.stroke();
 
-      animRef.current = requestAnimationFrame(render);
+      // 再生中かつタブ表示中のみ 60fps ループを継続し、停止中/非表示時は初回1フレームで静止させる
+      if (isPlaying && !document.hidden) {
+        animRef.current = requestAnimationFrame(render);
+      } else {
+        animRef.current = undefined;
+      }
     };
 
+    const handleVisibilityChange = () => {
+      if (document.hidden) {
+        if (animRef.current !== undefined) {
+          cancelAnimationFrame(animRef.current);
+          animRef.current = undefined;
+        }
+      } else if (isPlaying && animRef.current === undefined) {
+        animRef.current = requestAnimationFrame(render);
+      }
+    };
+
+    document.addEventListener("visibilitychange", handleVisibilityChange);
     animRef.current = requestAnimationFrame(render);
 
     return () => {
-      if (animRef.current) cancelAnimationFrame(animRef.current);
+      document.removeEventListener("visibilitychange", handleVisibilityChange);
+      if (animRef.current !== undefined) {
+        cancelAnimationFrame(animRef.current);
+        animRef.current = undefined;
+      }
     };
   }, [analyser, isPlaying]);
 

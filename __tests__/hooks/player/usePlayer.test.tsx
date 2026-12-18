@@ -1,8 +1,12 @@
 import { act } from "@testing-library/react";
-import usePlayer from "@/hooks/player/usePlayer";
+import usePlayer, {
+  MAX_PERSISTED_LOCAL_SONGS,
+  selectPersistedLocalSongs,
+} from "@/hooks/player/usePlayer";
 
 describe("usePlayer (Zustand Store)", () => {
   beforeEach(() => {
+    localStorage.clear();
     act(() => {
       usePlayer.getState().reset();
     });
@@ -192,5 +196,119 @@ describe("usePlayer (Zustand Store)", () => {
     });
     expect(usePlayer.getState().shuffledIds).toEqual([]);
     expect(usePlayer.getState().isShuffling).toBe(false);
+  });
+
+  describe("selectPersistedLocalSongs & persist", () => {
+    it("オンライン曲（UUID 等）は永続化対象から除外する", () => {
+      const onlineSong = {
+        id: "550e8400-e29b-41d4-a716-446655440000",
+        title: "Online Song",
+      } as any;
+      const localSongs = new Map([[onlineSong.id, onlineSong]]);
+
+      const entries = selectPersistedLocalSongs({
+        activeId: onlineSong.id,
+        ids: [onlineSong.id],
+        localSongs,
+      });
+
+      expect(entries).toEqual([]);
+    });
+
+    it("ローカル曲 (local_...) のうち activeId と現在キュー (ids) の曲のみ永続化し、キュー外の古い曲は除外する", () => {
+      const activeLocal = { id: "local_active", title: "Active" } as any;
+      const queuedLocal = { id: "local_queued", title: "Queued" } as any;
+      const staleLocal = { id: "local_stale", title: "Stale" } as any;
+      const localSongs = new Map([
+        [activeLocal.id, activeLocal],
+        [queuedLocal.id, queuedLocal],
+        [staleLocal.id, staleLocal],
+      ]);
+
+      const entries = selectPersistedLocalSongs({
+        activeId: activeLocal.id,
+        ids: [queuedLocal.id, activeLocal.id],
+        localSongs,
+      });
+
+      expect(entries).toEqual([
+        [activeLocal.id, { id: "local_active", title: "Active" }],
+        [queuedLocal.id, { id: "local_queued", title: "Queued" }],
+      ]);
+    });
+
+    it("activeId を最優先で含め、合計件数を maxEntries 以下にキャップする", () => {
+      const localSongs = new Map<string, any>();
+      const ids: string[] = [];
+      for (let i = 0; i < 10; i++) {
+        const id = `local_${i}`;
+        localSongs.set(id, { id, title: `Song ${i}` });
+        ids.push(id);
+      }
+
+      const entries = selectPersistedLocalSongs(
+        {
+          activeId: "local_9",
+          ids,
+          localSongs,
+        },
+        3,
+      );
+
+      expect(entries).toHaveLength(3);
+      expect(entries.map(([id]) => id)).toEqual([
+        "local_9",
+        "local_0",
+        "local_1",
+      ]);
+      expect(MAX_PERSISTED_LOCAL_SONGS).toBe(100);
+    });
+
+    it("永続化時に lyrics フィールドを除外し、元のオブジェクトは変更しない", () => {
+      const localSong = {
+        id: "local_1",
+        title: "With Lyrics",
+        lyrics: "[00:01.00]Huge lyrics text...",
+      } as any;
+      const localSongs = new Map([[localSong.id, localSong]]);
+
+      const entries = selectPersistedLocalSongs({
+        activeId: localSong.id,
+        ids: [localSong.id],
+        localSongs,
+      });
+
+      expect(entries).toEqual([
+        ["local_1", { id: "local_1", title: "With Lyrics" }],
+      ]);
+      expect((entries[0][1] as any).lyrics).toBeUndefined();
+      expect(localSong.lyrics).toBe("[00:01.00]Huge lyrics text...");
+    });
+
+    it("localStorage (badwave-player) にオンライン曲が保存されず、キュー内ローカル曲のみ保存される", () => {
+      const onlineSong = {
+        id: "uuid-online-1",
+        title: "Online",
+        lyrics: "online lyrics",
+      } as any;
+      const localSong = {
+        id: "local_track_1",
+        title: "Local",
+        lyrics: "local lyrics",
+      } as any;
+
+      act(() => {
+        usePlayer.getState().setLocalSong({ id: "local_stale_old", title: "Old" } as any);
+        usePlayer.getState().playSongWithData(onlineSong, [onlineSong.id, localSong.id]);
+        usePlayer.getState().setLocalSong(localSong);
+      });
+
+      const raw = localStorage.getItem("badwave-player");
+      expect(raw).not.toBeNull();
+      const parsed = JSON.parse(raw!);
+      expect(parsed.state.localSongs).toEqual([
+        ["local_track_1", { id: "local_track_1", title: "Local" }],
+      ]);
+    });
   });
 });

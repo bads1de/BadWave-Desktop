@@ -22,7 +22,7 @@ interface MediaItemProps {
 
 const MediaItem: React.FC<MediaItemProps> = memo(
   ({ data, onClick, isCollapsed, className, forcePlayable }) => {
-    const player = usePlayer();
+    const setId = usePlayer((state) => state.setId);
     const { isOnline } = useNetworkStatus();
 
     // まずプロパティを確認、なければフックにフォールバック
@@ -46,9 +46,9 @@ const MediaItem: React.FC<MediaItemProps> = memo(
       }
 
       if ("author" in data && data.id) {
-        return player.setId(data.id);
+        return setId(data.id);
       }
-    }, [onClick, data, player, isPlayable]);
+    }, [onClick, data, setId, isPlayable]);
 
     return (
       <div

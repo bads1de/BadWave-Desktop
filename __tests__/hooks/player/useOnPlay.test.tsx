@@ -25,7 +25,13 @@ const mockPlayHistory = {
 const mockIsOnline = { isOnline: true };
 
 // Jest Mocks
-jest.mock("@/hooks/player/usePlayer", () => () => mockPlayer);
+const mockUsePlayer = jest.fn((selector?: (s: any) => any) =>
+  selector ? selector(mockPlayer) : mockPlayer,
+);
+jest.mock("@/hooks/player/usePlayer", () => ({
+  __esModule: true,
+  default: (selector?: (s: any) => any) => mockUsePlayer(selector),
+}));
 jest.mock("@/libs/supabase/client", () => ({
   createClient: () => mockSupabase,
 }));
@@ -120,5 +126,14 @@ describe("useOnPlay", () => {
     // leading: true により初回が即時実行、2回目はデバウンスでドロップ
     expect(mockPlayer.playSongWithData).toHaveBeenCalledTimes(1);
     expect(mockPlayer.playSongWithData).toHaveBeenCalledWith(mockSongs[0], expect.any(Array));
+  });
+
+  it("usePlayer を個別セレクタ付きでのみ購読する", () => {
+    renderHook(() => useOnPlay(mockSongs));
+
+    expect(mockUsePlayer).toHaveBeenCalled();
+    expect(
+      mockUsePlayer.mock.calls.every(([selector]) => typeof selector === "function"),
+    ).toBe(true);
   });
 });

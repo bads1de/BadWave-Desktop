@@ -6,6 +6,7 @@ import useAudioPlayer from "@/hooks/audio/useAudioPlayer";
 import usePlayer from "@/hooks/player/usePlayer";
 import useVolumeStore from "@/hooks/stores/useVolumeStore";
 import usePlaybackStateStore from "@/hooks/stores/usePlaybackStateStore";
+import useAudioTimeStore from "@/hooks/stores/useAudioTimeStore";
 import { AudioEngine } from "@/libs/audio/AudioEngine";
 
 // Mock stores
@@ -62,6 +63,7 @@ describe("useAudioPlayer", () => {
 
   beforeEach(() => {
     jest.clearAllMocks();
+    useAudioTimeStore.getState().reset();
     
     // usePlayerのモックをセレクタ対応にする
     const mockState = {
@@ -97,6 +99,7 @@ describe("useAudioPlayer", () => {
     (usePlaybackStateStore as unknown as jest.Mock).mockImplementation((selector?: (s: any) => any) =>
       selector ? selector(playbackState) : playbackState,
     );
+    (usePlaybackStateStore as any).getState = jest.fn(() => playbackState);
 
     mockAudio.paused = true;
     mockAudio.src = "";
@@ -274,6 +277,7 @@ describe("useAudioPlayer", () => {
     (usePlaybackStateStore as unknown as jest.Mock).mockImplementation((selector?: (s: any) => any) =>
       selector ? selector(playbackState) : playbackState,
     );
+    (usePlaybackStateStore as any).getState = jest.fn(() => playbackState);
 
     renderHook(() => useAudioPlayer(songUrl, mockSong as any));
 
@@ -282,5 +286,41 @@ describe("useAudioPlayer", () => {
     window.dispatchEvent(event);
 
     expect(mockSave).toHaveBeenCalled();
+  });
+
+  it("timeupdate イベント発火時に useAudioPlayer の再レンダリングを起こさず useAudioTimeStore を更新する", () => {
+    const listeners: Record<string, Function> = {};
+    (mockAudio.addEventListener as jest.Mock).mockImplementation((event, cb) => {
+      listeners[event] = cb;
+    });
+
+    let renderCount = 0;
+    renderHook(() => {
+      renderCount++;
+      return useAudioPlayer(songUrl, mockSong as any);
+    });
+
+    const initialRenderCount = renderCount;
+
+    act(() => {
+      mockAudio.currentTime = 12.5;
+      listeners["timeupdate"]?.();
+      mockAudio.currentTime = 13.0;
+      listeners["timeupdate"]?.();
+    });
+
+    expect(renderCount).toBe(initialRenderCount);
+    expect(useAudioTimeStore.getState().currentTime).toBe(13.0);
+  });
+
+  it("handleSeek で audio.currentTime と useAudioTimeStore.currentTime の両方を更新する", () => {
+    const { result } = renderHook(() => useAudioPlayer(songUrl, mockSong as any));
+
+    act(() => {
+      result.current.handleSeek(50);
+    });
+
+    expect(mockAudio.currentTime).toBe(50);
+    expect(useAudioTimeStore.getState().currentTime).toBe(50);
   });
 });

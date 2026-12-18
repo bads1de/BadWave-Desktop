@@ -177,4 +177,107 @@ describe("serveLocalFile", () => {
       }
     }
   });
+
+  it("caps open-ended Range requests (bytes=start-) at maxOpenRangeChunkSize", async () => {
+    const url = new URL(`badwave://file/${encodeURIComponent(testFilePath)}`);
+
+    const res1 = await serveLocalFile(
+      new Request(url.toString(), { headers: { Range: "bytes=0-" } }),
+      url,
+      { maxOpenRangeChunkSize: 16384 },
+    );
+    expect(res1.status).toBe(206);
+    expect(res1.headers.get("Content-Length")).toBe("16384");
+    expect(res1.headers.get("Content-Range")).toBe(
+      `bytes 0-16383/${testData.length}`,
+    );
+    const buf1 = Buffer.from(await res1.arrayBuffer());
+    expect(buf1.length).toBe(16384);
+
+    const res2 = await serveLocalFile(
+      new Request(url.toString(), { headers: { Range: "bytes=16384-" } }),
+      url,
+      { maxOpenRangeChunkSize: 16384 },
+    );
+    expect(res2.status).toBe(206);
+    expect(res2.headers.get("Content-Length")).toBe("16384");
+    expect(res2.headers.get("Content-Range")).toBe(
+      `bytes 16384-32767/${testData.length}`,
+    );
+
+    const resTail = await serveLocalFile(
+      new Request(url.toString(), { headers: { Range: "bytes=98304-" } }),
+      url,
+      { maxOpenRangeChunkSize: 16384 },
+    );
+    expect(resTail.status).toBe(206);
+    expect(resTail.headers.get("Content-Length")).toBe(
+      String(testData.length - 98304),
+    );
+    expect(resTail.headers.get("Content-Range")).toBe(
+      `bytes 98304-${testData.length - 1}/${testData.length}`,
+    );
+  });
+
+  it("respects explicit end in Range requests even when larger than maxOpenRangeChunkSize", async () => {
+    const url = new URL(`badwave://file/${encodeURIComponent(testFilePath)}`);
+    const res = await serveLocalFile(
+      new Request(url.toString(), { headers: { Range: "bytes=0-49999" } }),
+      url,
+      { maxOpenRangeChunkSize: 16384 },
+    );
+
+    expect(res.status).toBe(206);
+    expect(res.headers.get("Content-Length")).toBe("50000");
+    expect(res.headers.get("Content-Range")).toBe(
+      `bytes 0-49999/${testData.length}`,
+    );
+  });
+
+  it("adds ETag and Cache-Control for image files and returns 304 on If-None-Match", async () => {
+    const imagePath = path.join(__dirname, "test-cover-image.png");
+    const pngBytes = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]);
+    fs.writeFileSync(imagePath, pngBytes);
+
+    try {
+      const url = new URL(`badwave://file/${encodeURIComponent(imagePath)}`);
+      const res1 = await serveLocalFile(new Request(url.toString()), url);
+      expect(res1.status).toBe(200);
+      expect(res1.headers.get("Cache-Control")).toBe(
+        "public, max-age=3600, must-revalidate",
+      );
+      const etag = res1.headers.get("ETag");
+      expect(etag).toBeTruthy();
+
+      const res304 = await serveLocalFile(
+        new Request(url.toString(), {
+          headers: { "If-None-Match": etag! },
+        }),
+        url,
+      );
+      expect(res304.status).toBe(304);
+      expect(res304.body).toBeNull();
+
+      const res200 = await serveLocalFile(
+        new Request(url.toString(), {
+          headers: { "If-None-Match": '"stale-etag"' },
+        }),
+        url,
+      );
+      expect(res200.status).toBe(200);
+    } finally {
+      if (fs.existsSync(imagePath)) {
+        fs.unlinkSync(imagePath);
+      }
+    }
+  });
+
+  it("adds ETag and private no-cache Cache-Control for audio files", async () => {
+    const url = new URL(`badwave://file/${encodeURIComponent(testFilePath)}`);
+    const res = await serveLocalFile(new Request(url.toString()), url);
+
+    expect(res.status).toBe(200);
+    expect(res.headers.get("ETag")).toBeTruthy();
+    expect(res.headers.get("Cache-Control")).toBe("private, no-cache");
+  });
 });

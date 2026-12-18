@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect } from "react";
 import { getErrorMessage } from "@/libs/utils/error";
 import { Song } from "@/types";
 import toast from "react-hot-toast";
@@ -28,46 +28,55 @@ const useDownloadSong = (song: Song | null): UseDownloadSongResult => {
   const [isDownloading, setIsDownloading] = useState(false);
   /* is_downloaded プロパティが存在する場合はそれを初期値として使用 */
   const [isDownloaded, setIsDownloaded] = useState(
-    song?.is_downloaded ?? false
+    song?.is_downloaded ?? (song ? isLocalSongId(song.id) : false),
   );
   const [error, setError] = useState<string | null>(null);
 
-  /**
-   * ダウンロード済みかどうかを確認
-   * 新しいオフラインIPCを使用してDBからステータスを取得
-   *
-   * 注意: song.is_downloaded が既に true の場合は、キャッシュからの情報を信頼し、
-   * 非同期チェックをスキップする。これにより不要なIPCコールを回避し、
-   * オフライン時の表示を高速化する。
-   */
-  const checkStatus = useCallback(async () => {
-    // song が null、または is_downloaded が既に true なら IPC 不要
-    if (!song || song.is_downloaded || !electronAPI.isElectron()) return;
+  const songId = song?.id;
+  const isDownloadedFlag = song?.is_downloaded;
+
+  // マウント時と曲ID/is_downloaded変更時にステータスを確認
+  // SQLite由来の is_downloaded (boolean) が確定している場合は IPC をスキップする
+  useEffect(() => {
+    let cancelled = false;
+
+    if (!songId) {
+      setIsDownloaded(false);
+      return;
+    }
 
     // ライブラリのローカルファイルはダウンロード概念外
-    if (isLocalSongId(song.id)) {
+    if (isLocalSongId(songId)) {
       setIsDownloaded(true);
       return;
     }
 
-    try {
-      const { isDownloaded } = await electronAPI.offline.checkStatus(song.id);
-      setIsDownloaded(isDownloaded);
-    } catch (err) {
-      console.error("Failed to check offline status:", err);
-    }
-  }, [song]);
-
-  // マウント時と曲変更時にステータスを確認
-  // is_downloaded が既に true の場合は初期値を維持（スキップ）
-  useEffect(() => {
-    // 初期値として is_downloaded を反映
-    if (song?.is_downloaded) {
-      setIsDownloaded(true);
+    if (typeof isDownloadedFlag === "boolean") {
+      setIsDownloaded(isDownloadedFlag);
       return;
     }
-    checkStatus();
-  }, [song?.is_downloaded, checkStatus]);
+
+    if (!electronAPI.isElectron()) {
+      setIsDownloaded(false);
+      return;
+    }
+
+    (async () => {
+      try {
+        const { isDownloaded: status } =
+          await electronAPI.offline.checkStatus(songId);
+        if (!cancelled) {
+          setIsDownloaded(status);
+        }
+      } catch (err) {
+        console.error("Failed to check offline status:", err);
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [songId, isDownloadedFlag]);
 
   /**
    * ダウンロードを実行

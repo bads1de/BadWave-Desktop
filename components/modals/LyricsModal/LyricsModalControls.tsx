@@ -3,13 +3,13 @@
 import React from "react";
 import { BsPauseFill, BsPlayFill } from "react-icons/bs";
 import { AiFillStepBackward, AiFillStepForward } from "react-icons/ai";
-import SeekBar from "@/components/player/Seekbar";
+import PlayerProgress from "@/components/player/PlayerProgress";
 
 interface LyricsModalControlsProps {
   isPlaying: boolean;
-  currentTime: number;
+  currentTime?: number;
   duration: number;
-  formattedCurrentTime: string;
+  formattedCurrentTime?: string;
   formattedDuration: string;
   handlePlay: () => void;
   handleSeek: (time: number) => void;
@@ -33,20 +33,17 @@ const LyricsModalControls: React.FC<LyricsModalControlsProps> = ({
   return (
     <div className="w-full px-8 py-4 bg-black/60 backdrop-blur-xl border-t border-white/5">
       {/* シークバー */}
-      <div className="flex items-center gap-3 mb-4">
-        <span className="text-xs text-neutral-400 w-10 text-right tabular-nums">
-          {formattedCurrentTime}
-        </span>
-        <SeekBar
-          currentTime={currentTime}
-          duration={duration}
-          onSeek={handleSeek}
-          className="flex-1 h-1"
-        />
-        <span className="text-xs text-neutral-400 w-10 tabular-nums">
-          {formattedDuration}
-        </span>
-      </div>
+      <PlayerProgress
+        currentTime={currentTime}
+        formattedCurrentTime={formattedCurrentTime}
+        duration={duration}
+        formattedDuration={formattedDuration}
+        onSeek={handleSeek}
+        className="flex items-center gap-3 mb-4"
+        timeClassName="text-xs text-neutral-400 w-10 text-right tabular-nums"
+        durationClassName="text-xs text-neutral-400 w-10 tabular-nums"
+        seekbarClassName="flex-1 h-1"
+      />
 
       {/* コントロールボタン */}
       <div className="flex items-center justify-center gap-8">

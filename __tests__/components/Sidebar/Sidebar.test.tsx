@@ -48,7 +48,12 @@ describe("Sidebar", () => {
   beforeEach(() => {
     jest.clearAllMocks();
     (usePathname as unknown as jest.Mock).mockReturnValue("/");
-    (usePlayer as unknown as jest.Mock).mockReturnValue({ activeId: null });
+    (usePlayer as unknown as jest.Mock).mockImplementation(
+      (selector?: (s: any) => any) => {
+        const state = { activeId: null };
+        return selector ? selector(state) : state;
+      },
+    );
     (useUser as unknown as jest.Mock).mockReturnValue({
       user: { id: "user-1" },
       userDetails: { full_name: "Test User" },
@@ -115,5 +120,27 @@ describe("Sidebar", () => {
     );
 
     expect(screen.queryByText("[ LIBRARY ]")).not.toBeInTheDocument();
+  });
+
+  it("usePlayer をセレクタ付きで購読し、activeId があるときだけプレイヤー分の高さ調整を適用する", () => {
+    (usePlayer as unknown as jest.Mock).mockImplementation(
+      (selector?: (s: any) => any) => {
+        const state = { activeId: "song-1" };
+        return selector ? selector(state) : state;
+      },
+    );
+
+    const { container } = render(
+      <Sidebar>
+        <div>Content</div>
+      </Sidebar>
+    );
+
+    expect(
+      (usePlayer as unknown as jest.Mock).mock.calls.every(
+        ([selector]) => typeof selector === "function",
+      ),
+    ).toBe(true);
+    expect(container.firstChild).toHaveClass("h-[calc(100%-80px)]");
   });
 });

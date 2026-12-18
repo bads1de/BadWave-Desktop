@@ -170,15 +170,17 @@ const SongOptionsPopover: React.FC<SongOptionsPopoverProps> = memo(
           </PopoverContent>
         </Popover>
 
-        <PreviewDownloadModal
-          isOpen={isDownloadModalOpen}
-          onClose={() => setIsDownloadModalOpen(false)}
-          song={song}
-          audioUrl={audioUrl || undefined}
-          videoUrl={song.video_path || undefined}
-          handleDownloadClick={handleDownloadClick}
-          initialTab={isOnline ? "audio" : "visualizer"}
-        />
+        {isDownloadModalOpen && (
+          <PreviewDownloadModal
+            isOpen={isDownloadModalOpen}
+            onClose={() => setIsDownloadModalOpen(false)}
+            song={song}
+            audioUrl={audioUrl || undefined}
+            videoUrl={song.video_path || undefined}
+            handleDownloadClick={handleDownloadClick}
+            initialTab={isOnline ? "audio" : "visualizer"}
+          />
+        )}
       </>
     );
   },

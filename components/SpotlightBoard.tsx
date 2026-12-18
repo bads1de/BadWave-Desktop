@@ -1,4 +1,4 @@
-import React, { useState, useRef, memo } from "react";
+import React, { useState, useRef, useEffect, memo } from "react";
 import { Spotlight } from "@/types";
 import useSpotlightModal from "@/hooks/modal/useSpotlightModal";
 import ScrollableContainer from "./common/ScrollableContainer";
@@ -18,9 +18,17 @@ const SpotlightBoardComponent: React.FC<SpotlightBoardProps> = ({
   const { showArrows, onMouseEnter, onMouseLeave } = useHoverArrows();
   const [isMuted, setIsMuted] = useState(true);
   const videoRefs = useRef<HTMLVideoElement[]>([]);
-  const spotlightModal = useSpotlightModal();
-  const { volume } = useVolumeStore();
+  const openSpotlightModal = useSpotlightModal((state) => state.onOpen);
+  const volume = useVolumeStore((state) => state.volume);
   const { isOnline } = useNetworkStatus();
+
+  useEffect(() => {
+    videoRefs.current.forEach((video) => {
+      if (video) {
+        video.volume = volume;
+      }
+    });
+  }, [volume]);
 
   const handleVideoHover = (index: number) => {
     if (videoRefs.current[index]) {
@@ -57,33 +65,38 @@ const SpotlightBoardComponent: React.FC<SpotlightBoardProps> = ({
     >
       <ScrollableContainer showArrows={showArrows} className="p-4">
         <div className="flex gap-4">
-          {spotlightData.map((item, index) => (
-            <div
-              key={item.id}
-              className={`flex-none w-40 relative aspect-[9/16] rounded-xl overflow-hidden shadow-lg border border-theme-500/20 hover:border-theme-400 hover:shadow-[0_0_15px_rgba(var(--theme-500),0.3)] transition-all duration-300 hover:scale-105 group cyber-glitch ${
-                !isOnline ? "opacity-30 grayscale" : ""
-              }`}
-              onMouseEnter={() => isOnline && handleVideoHover(index)}
-              onMouseLeave={handleVideoLeave}
-              onClick={() => isOnline && spotlightModal.onOpen(item)}
-            >
-              <div className="absolute inset-0 bg-gradient-to-b from-transparent via-transparent to-theme-900/60 z-10 pointer-events-none" />
-              
-              {isOnline ? (
-                <video
-                  ref={(el) => {
-                    if (el) {
-                      videoRefs.current[index] = el;
-                      el.volume = volume;
-                    }
-                  }}
-                  src={item.video_path}
-                  muted={isMuted}
-                  playsInline
-                  loop
-                  className="w-full h-full object-cover transition-opacity duration-500 group-hover:opacity-90"
-                />
-              ) : (
+          {spotlightData.map((item, index) => {
+            const posterUrl =
+              item.local_thumbnail_path || item.thumbnail_path || undefined;
+
+            return (
+              <div
+                key={item.id}
+                className={`flex-none w-40 relative aspect-[9/16] rounded-xl overflow-hidden shadow-lg border border-theme-500/20 hover:border-theme-400 hover:shadow-[0_0_15px_rgba(var(--theme-500),0.3)] transition-all duration-300 hover:scale-105 group cyber-glitch ${
+                  !isOnline ? "opacity-30 grayscale" : ""
+                }`}
+                onMouseEnter={() => isOnline && handleVideoHover(index)}
+                onMouseLeave={handleVideoLeave}
+                onClick={() => isOnline && openSpotlightModal(item)}
+              >
+                <div className="absolute inset-0 bg-gradient-to-b from-transparent via-transparent to-theme-900/60 z-10 pointer-events-none" />
+
+                {isOnline ? (
+                  <video
+                    ref={(el) => {
+                      if (el) {
+                        videoRefs.current[index] = el;
+                      }
+                    }}
+                    src={item.video_path}
+                    poster={posterUrl}
+                    preload={posterUrl ? "none" : "metadata"}
+                    muted={isMuted}
+                    playsInline
+                    loop
+                    className="w-full h-full object-cover transition-opacity duration-500 group-hover:opacity-90"
+                  />
+                ) : (
                 <div className="w-full h-full bg-theme-900/40 flex items-center justify-center">
                   <WifiOff className="w-10 h-10 text-theme-500/40" />
                 </div>
@@ -120,7 +133,8 @@ const SpotlightBoardComponent: React.FC<SpotlightBoardProps> = ({
                 </svg>
               </button>
             </div>
-          ))}
+            );
+          })}
         </div>
       </ScrollableContainer>
     </div>

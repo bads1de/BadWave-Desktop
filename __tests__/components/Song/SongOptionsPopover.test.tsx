@@ -82,13 +82,19 @@ describe("SongOptionsPopover", () => {
     mockIsLocalSong.mockReturnValue(false);
   });
 
-  it("should render options button with aria-label", () => {
+  it("should render options button with aria-label and not mount modal initially", () => {
     render(<SongOptionsPopover song={mockSong as any} />);
     expect(screen.getByLabelText("More Options")).toBeInTheDocument();
+    expect(
+      screen.queryByTestId("download-preview-modal"),
+    ).not.toBeInTheDocument();
   });
 
   it("shows extract asset and save offline without render visualizer when online", () => {
     render(<SongOptionsPopover song={mockSong as any} />);
+    expect(
+      screen.queryByTestId("download-preview-modal"),
+    ).not.toBeInTheDocument();
     fireEvent.click(screen.getByLabelText("More Options"));
 
     expect(screen.getByText("// EXTRACT_ASSET")).toBeInTheDocument();

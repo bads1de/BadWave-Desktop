@@ -7,14 +7,21 @@ import { IoCloudDone } from "react-icons/io5";
 interface DownloadIndicatorProps {
   song: Song;
   size?: number;
+  /** 親が既にダウンロード状態を解決済みの場合に渡し、重複IPCチェックを省略する */
+  isDownloaded?: boolean;
 }
 
 const DownloadIndicator: React.FC<DownloadIndicatorProps> = ({
   song,
   size = 12,
+  isDownloaded: isDownloadedProp,
 }) => {
-  const { isDownloaded: hookIsDownloaded } = useDownloadSong(song);
-  const isDownloaded = song.is_downloaded ?? hookIsDownloaded;
+  const shouldSkipHook = typeof isDownloadedProp === "boolean";
+  const { isDownloaded: hookIsDownloaded } = useDownloadSong(
+    shouldSkipHook ? null : song,
+  );
+  const isDownloaded =
+    isDownloadedProp ?? song.is_downloaded ?? hookIsDownloaded;
 
   if (!isDownloaded) return null;
 

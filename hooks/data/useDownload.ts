@@ -1,38 +1,30 @@
-import { useQuery } from "@tanstack/react-query";
-import { CACHE_CONFIG, CACHED_QUERIES } from "@/constants";
+import { useMemo } from "react";
 
 /**
- * Supabase Storageからファイルをダウンロードするためのカスタムフック
+ * 音声・アセットのダウンロード用 URL を解決するカスタムフック
+ *
+ * http(s) URL を同期的に検証して返す（不要な React Query キャッシュ蓄積を防ぐ）
  *
  * @param {string} path - ダウンロードするファイルのパス
  * @returns {Object} ダウンロード状態と結果を含むオブジェクト
- * @property {string|null} fileUrl - ダウンロードしたファイルのURL
- * @property {boolean} isLoading - ダウンロード中の状態
- * @property {Error|null} error - エラーオブジェクト
- *
+ * @property {string|undefined} fileUrl - 解決されたファイルURL
+ * @property {boolean} isLoading - 読み込み中の状態（常に false）
+ * @property {null} error - エラーオブジェクト（常に null）
  */
 const useDownload = (path: string) => {
-  const {
-    data: fileUrl,
-    isLoading,
-    error,
-  } = useQuery({
-    queryKey: [CACHED_QUERIES.downloadFile, path],
-    queryFn: async () => {
-      if (!path) {
-        return null;
-      }
+  const fileUrl = useMemo(() => {
+    if (!path) {
+      return undefined;
+    }
 
-      if (path.startsWith("http://") || path.startsWith("https://")) {
-        return path;
-      }
-    },
-    enabled: !!path,
-    staleTime: CACHE_CONFIG.staleTime,
-    gcTime: CACHE_CONFIG.gcTime,
-  });
+    if (path.startsWith("http://") || path.startsWith("https://")) {
+      return path;
+    }
 
-  return { fileUrl, isLoading, error };
+    return undefined;
+  }, [path]);
+
+  return { fileUrl, isLoading: false, error: null };
 };
 
 export default useDownload;

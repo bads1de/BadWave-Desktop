@@ -94,6 +94,59 @@ async function collectAudioFiles(
 }
 
 /**
+ * レンダラーで実際に使用する 5 項目（title / artist / album / genre / duration）のみを抽出する。
+ * music-metadata の埋め込みカバーアート (common.picture) や native 生タグ等の巨大バイナリを除外し、
+ * IPC 転送と JSON 永続化の肥大化を防ぐ。
+ */
+export function sanitizeFileMetadata(raw: unknown): FileMetadata {
+  if (!raw || typeof raw !== "object") {
+    return {};
+  }
+
+  const record = raw as Record<string, unknown>;
+  const result: FileMetadata = {};
+
+  if (record.common && typeof record.common === "object") {
+    const rawCommon = record.common as Record<string, unknown>;
+    const common: NonNullable<FileMetadata["common"]> = {};
+
+    if (typeof rawCommon.title === "string") {
+      common.title = rawCommon.title;
+    }
+    if (typeof rawCommon.artist === "string") {
+      common.artist = rawCommon.artist;
+    }
+    if (typeof rawCommon.album === "string") {
+      common.album = rawCommon.album;
+    }
+    if (Array.isArray(rawCommon.genre)) {
+      const genres = rawCommon.genre.filter(
+        (g): g is string => typeof g === "string",
+      );
+      if (genres.length > 0) {
+        common.genre = genres;
+      }
+    }
+
+    if (Object.keys(common).length > 0) {
+      result.common = common;
+    }
+  }
+
+  if (record.format && typeof record.format === "object") {
+    const rawFormat = record.format as Record<string, unknown>;
+    if (
+      typeof rawFormat.duration === "number" &&
+      Number.isFinite(rawFormat.duration)
+    ) {
+      result.format = { duration: rawFormat.duration };
+    }
+  }
+
+  return result;
+}
+
+/**
  * 音楽ライブラリのディレクトリをスキャンし、差分分類まで行う純粋処理。
  *
  * 進捗 (scanning / analyzing) は options.onProgress に通知する。
@@ -163,9 +216,14 @@ export async function scanMusicLibrary(
       const savedFile = prevLibrary.files[filePath];
 
       if (savedFile.lastModified === lastModified) {
-        // ファイルが変更されていない場合は前回のメタデータを再利用
+        // ファイルが変更されていない場合は前回のメタデータを再利用（旧キャッシュの肥大フィールドも除去）
         unchangedFiles.push(filePath);
-        currentLibrary.files[filePath] = savedFile;
+        currentLibrary.files[filePath] = savedFile.metadata
+          ? {
+              ...savedFile,
+              metadata: sanitizeFileMetadata(savedFile.metadata),
+            }
+          : savedFile;
       } else {
         // ファイルが変更されている場合は新しいエントリを作成 (メタデータは後で取得)
         modifiedFiles.push(filePath);

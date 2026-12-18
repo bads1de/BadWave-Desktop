@@ -6,7 +6,15 @@ import { render, screen } from "@testing-library/react";
 import MediaItem from "@/components/song/MediaItem";
 
 // Mock required hooks
-jest.mock("@/hooks/player/usePlayer", () => () => ({ setId: jest.fn() }));
+const mockSetId = jest.fn();
+const mockUsePlayer = jest.fn((selector?: (s: any) => any) => {
+  const state = { setId: mockSetId };
+  return selector ? selector(state) : state;
+});
+jest.mock("@/hooks/player/usePlayer", () => ({
+  __esModule: true,
+  default: (selector?: (s: any) => any) => mockUsePlayer(selector),
+}));
 jest.mock("@/hooks/utils/useNetworkStatus", () => ({
   useNetworkStatus: () => ({ isOnline: true, wasOffline: false, isInitialized: true }),
 }));
@@ -24,6 +32,10 @@ const mockSong = {
 };
 
 describe("MediaItem", () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+  });
+
   it("should render song title and author", () => {
     const { container } = render(<MediaItem data={mockSong as any} />);
     expect(container.textContent).toContain("Test Song");
@@ -42,5 +54,15 @@ describe("MediaItem", () => {
     const item = screen.getByText(/Test Song/i).closest("div");
     item?.click();
     expect(onClick).toHaveBeenCalledWith("song-1");
+  });
+
+  it("usePlayer をセレクタ付きでのみ購読する", () => {
+    render(<MediaItem data={mockSong as any} />);
+    expect(mockUsePlayer).toHaveBeenCalled();
+    expect(
+      mockUsePlayer.mock.calls.every(
+        ([selector]) => typeof selector === "function",
+      ),
+    ).toBe(true);
   });
 });

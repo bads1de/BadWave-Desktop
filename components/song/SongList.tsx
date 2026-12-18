@@ -22,7 +22,7 @@ interface SongListProps {
 
 const SongList: React.FC<SongListProps> = memo(
   ({ data, onClick, className }) => {
-    const player = usePlayer();
+    const setId = usePlayer((state) => state.setId);
     const { isOnline } = useNetworkStatus();
 
     // まずプロパティを確認、なければフックにフォールバック
@@ -45,9 +45,9 @@ const SongList: React.FC<SongListProps> = memo(
       }
 
       if ("author" in data && data.id) {
-        return player.setId(data.id);
+        return setId(data.id);
       }
-    }, [onClick, data, player, isPlayable]);
+    }, [onClick, data, setId, isPlayable]);
 
     return (
       <motion.div
@@ -66,7 +66,6 @@ const SongList: React.FC<SongListProps> = memo(
         group
         transition-all
         duration-500
-        backdrop-blur-md
         border
         border-theme-500/10
         hover:border-theme-500/40

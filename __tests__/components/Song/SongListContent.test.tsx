@@ -46,4 +46,31 @@ describe("SongListContent", () => {
     render(<SongListContent />);
     expect(screen.getByText(/SYNCING_TRACK_METADATA/i)).toBeInTheDocument();
   });
+
+  it("13件目以降の曲行には animationDelay を付けず先頭12件のみ段階遅延させる", () => {
+    const manySongs = Array.from({ length: 15 }, (_, idx) => ({
+      id: `song-${idx}`,
+      title: `Song ${idx}`,
+      author: "Artist",
+      image_path: "/img.jpg",
+      song_path: "/s.mp3",
+      count: "10",
+      like_count: "1",
+      genre: "Pop",
+      created_at: "2023-01-01",
+      user_id: "u1",
+    }));
+
+    render(<SongListContent songs={manySongs as any} />);
+    const items = screen.getAllByTestId("song-list");
+    expect(items).toHaveLength(15);
+
+    const rows = items.map(
+      (item) => item.closest("div.flex.items-center.gap-x-4") as HTMLElement,
+    );
+    expect(rows[0].style.animationDelay).toBe("0ms");
+    expect(rows[11].style.animationDelay).toBe("550ms");
+    expect(rows[12].style.animationDelay).toBe("");
+    expect(rows[14].style.animationDelay).toBe("");
+  });
 });

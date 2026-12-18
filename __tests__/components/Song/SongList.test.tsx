@@ -41,9 +41,12 @@ describe("SongList", () => {
 
   beforeEach(() => {
     jest.clearAllMocks();
-    (usePlayer as unknown as jest.Mock).mockReturnValue({
-      setId: mockSetId,
-    });
+    (usePlayer as unknown as jest.Mock).mockImplementation(
+      (selector?: (s: any) => any) => {
+        const state = { setId: mockSetId };
+        return selector ? selector(state) : state;
+      },
+    );
     (useNetworkStatus as jest.Mock).mockReturnValue({ isOnline: true });
     (useDownloadSong as jest.Mock).mockReturnValue({ isDownloaded: false });
   });
@@ -101,5 +104,21 @@ describe("SongList", () => {
       fireEvent.click(imageContainer);
       expect(mockSetId).toHaveBeenCalledWith("song-1");
     }
+  });
+
+  it("usePlayer をセレクタ付きでのみ購読する", () => {
+    render(<SongList data={mockSong} />);
+    expect(usePlayer).toHaveBeenCalled();
+    expect(
+      (usePlayer as unknown as jest.Mock).mock.calls.every(
+        ([selector]) => typeof selector === "function",
+      ),
+    ).toBe(true);
+  });
+
+  it("不透明行に不要な backdrop-blur-md を付与しない", () => {
+    render(<SongList data={mockSong} />);
+    const outerDiv = screen.getByText("Test Song").closest(".flex.items-center");
+    expect(outerDiv).not.toHaveClass("backdrop-blur-md");
   });
 });

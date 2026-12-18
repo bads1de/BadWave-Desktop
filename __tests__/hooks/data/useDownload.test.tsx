@@ -43,4 +43,17 @@ describe("useDownload", () => {
     
     expect(result.current.fileUrl).toBeUndefined(); 
   });
+
+  it("QueryClientProvider なしでも http/https URL を同期的に返し、相対パスは undefined を返す", () => {
+    const { result: httpResult } = renderHook(() =>
+      useDownload("http://example.com/file.mp3"),
+    );
+    expect(httpResult.current.fileUrl).toBe("http://example.com/file.mp3");
+    expect(httpResult.current.isLoading).toBe(false);
+    expect(httpResult.current.error).toBeNull();
+
+    const { result: relResult } = renderHook(() => useDownload("/local/path.mp3"));
+    expect(relResult.current.fileUrl).toBeUndefined();
+    expect(relResult.current.isLoading).toBe(false);
+  });
 });

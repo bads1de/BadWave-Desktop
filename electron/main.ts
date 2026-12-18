@@ -4,8 +4,10 @@ import { getDb } from "./db/client";
 
 // モジュールのインポート
 import { registerProtocolHandlers, registerSchemes } from "./lib/protocol";
+import { setupR2CorsHeaders } from "./lib/cors";
 import { isNavigationAllowed } from "./lib/navigation";
 import { createMainWindow } from "./lib/window-manager";
+import { startNextServer } from "./lib/server";
 import { setupTray, destroyTray } from "./lib/tray";
 import { startOAuthServer, stopOAuthServer } from "./lib/oauth-server";
 
@@ -117,6 +119,13 @@ app.on("web-contents-created", (event, contents) => {
 
 // アプリケーションの準備完了時の処理
 app.on("ready", async () => {
+  const isDev = !app.isPackaged;
+  if (!isDev) {
+    // 本番モードではマイグレーション・IPC 登録と並列で Next.js Standalone サーバーを先行起動する
+    void startNextServer().catch((err) => {
+      debugLog("Standaloneサーバー先行起動エラー:", err);
+    });
+  }
   await runMigrations();
   registerProtocolHandlers();
   setupIPC();
@@ -127,28 +136,9 @@ app.on("ready", async () => {
   // 外部リソース（R2ストレージなど）のCORSヘッダーを強制追加
   // 本番ではNext.jsが動的ポート（13000など）で起動するため、
   // Cloudflare R2のCORSポリシーにブロックされる問題を回避する
-  session.defaultSession.webRequest.onHeadersReceived((details, callback) => {
-    const headers = { ...details.responseHeaders };
+  setupR2CorsHeaders(session.defaultSession);
 
-    // セキュリティ向上のため、Supabase/R2ストレージのドメインに対してのみCORSを許可する
-    let isR2Resource = false;
-    try {
-      const parsedUrl = new URL(details.url);
-      isR2Resource = parsedUrl.hostname.endsWith(".r2.dev") || parsedUrl.hostname === "r2.dev";
-    } catch (e) {
-      isR2Resource = false;
-    }
 
-    if (isR2Resource) {
-      // 既存のヘッダーがあっても強制的に書き換える（キャッシュによるポート不一致などを防ぐため）
-      headers["Access-Control-Allow-Origin"] = ["*"];
-      headers["Access-Control-Allow-Methods"] = ["GET, HEAD, OPTIONS"];
-      headers["Access-Control-Allow-Headers"] = ["*"];
-    }
-    callback({ responseHeaders: headers });
-  });
-
-  const isDev = !app.isPackaged;
   debugLog(
     `isDev = ${isDev} process.env.NODE_ENV = ${process.env.NODE_ENV} app.isPackaged = ${app.isPackaged}`
   );

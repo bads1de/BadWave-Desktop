@@ -48,21 +48,22 @@ describe("RightSidebar - Close Feature", () => {
     video_path: "/test.mp4",
   };
 
-  const mockNextSong = {
-    id: "song-2",
-    title: "Next Song",
-    author: "Next Artist",
-    image_path: "/next.jpg",
-  };
-
   beforeEach(() => {
     jest.clearAllMocks();
 
-    mockUsePlayer.mockReturnValue({
-      activeId: "song-1",
-      getNextSongId: () => "song-2",
-      getLocalSong: () => null,
-    } as any);
+    mockUsePlayer.mockImplementation((selector?: (s: any) => any) => {
+      const state = {
+        activeId: "song-1",
+        ids: ["song-1", "song-2"],
+        isRepeating: false,
+        isShuffling: false,
+        shuffledIds: [],
+        localSongs: new Map(),
+        getNextSongId: () => "song-2",
+        getLocalSong: () => null,
+      };
+      return selector ? selector(state) : state;
+    });
 
     mockStore.get.mockResolvedValue(null);
     mockStore.set.mockResolvedValue(true);
@@ -143,6 +144,30 @@ describe("RightSidebar - Close Feature", () => {
         expect(toggleElement).toBeInTheDocument();
       });
     });
+
+    it("usePlayer を個別セレクタ付きでのみ購読する", async () => {
+      mockUseGetSongById.mockReturnValue({
+        song: mockSong,
+        isLoading: false,
+        error: null,
+      } as any);
+
+      render(
+        <RightSidebar>
+          <div>Main Content</div>
+        </RightSidebar>
+      );
+
+      await waitFor(() => {
+        expect(mockStore.set).toHaveBeenCalled();
+      });
+
+      expect(mockUsePlayer).toHaveBeenCalled();
+      expect(
+        mockUsePlayer.mock.calls.every(
+          ([selector]) => typeof selector === "function",
+        ),
+      ).toBe(true);
+    });
   });
 });
-

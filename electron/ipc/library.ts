@@ -17,7 +17,7 @@ import { hasPathTraversal } from "../lib/path-guard";
 import { MusicLibrary, FileMetadata } from "../../types/local";
 import { getErrorMessage } from "../lib/error";
 import { SUPPORTED_AUDIO_EXTENSIONS, ELECTRON_STORE_KEYS } from "../constants";
-import { scanMusicLibrary } from "../lib/library-scan";
+import { scanMusicLibrary, sanitizeFileMetadata } from "../lib/library-scan";
 import type { ScanProgress } from "../lib/library-scan";
 
 export type { ScanProgress } from "../lib/library-scan";
@@ -175,7 +175,9 @@ export function setupLibraryHandlers() {
       const filesWithMetadata = Object.entries(savedLibrary.files).map(
         ([filePath, fileInfo]) => ({
           path: filePath,
-          metadata: fileInfo.metadata || null,
+          metadata: fileInfo.metadata
+            ? sanitizeFileMetadata(fileInfo.metadata)
+            : null,
           lastModified: fileInfo.lastModified ?? null,
         })
       );
@@ -195,7 +197,7 @@ export function setupLibraryHandlers() {
   // MP3ファイルのメタデータを取得
   // 注意: このハンドラーは個別のファイルに対して呼ばれるため、
   // ストアへの書き込みは遅延させてバッチ処理する
-  let pendingMetadataUpdates: Map<
+  const pendingMetadataUpdates: Map<
     string,
     { metadata: FileMetadata; lastModified: number }
   > = new Map();
@@ -275,21 +277,22 @@ export function setupLibraryHandlers() {
         savedLibrary.files[filePath].lastModified === lastModified
       ) {
         return {
-          metadata: savedLibrary.files[filePath].metadata,
+          metadata: sanitizeFileMetadata(savedLibrary.files[filePath].metadata),
           fromCache: true,
         };
       }
 
-      // メタデータを取得
-      const metadata = await mm.parseFile(filePath);
+      // メタデータを取得（埋め込みカバーアートのデコード・保持をスキップ）
+      const rawMetadata = await mm.parseFile(filePath, { skipCovers: true });
+      const metadata = sanitizeFileMetadata(rawMetadata);
 
       // ペンディングキューに追加（即座に保存しない）
-      pendingMetadataUpdates.set(filePath, { metadata: metadata as unknown as FileMetadata, lastModified });
+      pendingMetadataUpdates.set(filePath, { metadata, lastModified });
 
       // 遅延保存をスケジュール
       debouncedSaveLibrary();
 
-      return { metadata: metadata as unknown as FileMetadata, fromCache: false };
+      return { metadata, fromCache: false };
     } catch (error: unknown) {
       debugLog(`[Error] メタデータの取得に失敗: ${filePath}`, error);
       const message = getErrorMessage(error);

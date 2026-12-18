@@ -155,5 +155,62 @@ describe("useDownloadSong", () => {
 
     // マウント直後（checkStatus完了前）でもtrueであること
     expect(result.current.isDownloaded).toBe(true);
+    expect(mockCheckStatus).not.toHaveBeenCalled();
+  });
+
+  it("is_downloaded が false の場合も checkStatus IPC を呼ばず false を維持する", async () => {
+    const songWithStatus: Song = {
+      ...mockSong,
+      is_downloaded: false,
+    };
+
+    const { result } = renderHook(() => useDownloadSong(songWithStatus));
+
+    await act(async () => {
+      await Promise.resolve();
+    });
+
+    expect(result.current.isDownloaded).toBe(false);
+    expect(mockCheckStatus).not.toHaveBeenCalled();
+  });
+
+  it("is_downloaded が false の曲でも download() 成功後は再レンダリングで true を維持する", async () => {
+    mockDownloadSong.mockResolvedValue({
+      success: true,
+      localPath: "file://...",
+    });
+
+    const initialSong: Song = { ...mockSong, is_downloaded: false };
+    const { result, rerender } = renderHook(
+      ({ song }: { song: Song }) => useDownloadSong(song),
+      { initialProps: { song: initialSong } },
+    );
+
+    await act(async () => {
+      await result.current.download();
+    });
+
+    expect(result.current.isDownloaded).toBe(true);
+
+    // 同じ id / is_downloaded: false の別オブジェクト参照で再レンダリングしても上書きされない
+    rerender({ song: { ...mockSong, is_downloaded: false } });
+    expect(result.current.isDownloaded).toBe(true);
+    expect(mockCheckStatus).not.toHaveBeenCalled();
+  });
+
+  it("ローカル曲 (local_...) は checkStatus IPC を呼ばず isDownloaded が true になる", async () => {
+    const localSong: Song = {
+      ...mockSong,
+      id: "local_abc123",
+    };
+
+    const { result } = renderHook(() => useDownloadSong(localSong));
+
+    await act(async () => {
+      await Promise.resolve();
+    });
+
+    expect(result.current.isDownloaded).toBe(true);
+    expect(mockCheckStatus).not.toHaveBeenCalled();
   });
 });

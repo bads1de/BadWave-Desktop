@@ -18,25 +18,36 @@ interface RightSidebarProps {
 }
 
 const RightSidebar: React.FC<RightSidebarProps> = ({ children }) => {
-  const player = usePlayer();
+  const activeId = usePlayer((state) => state.activeId);
+  const ids = usePlayer((state) => state.ids);
+  const isRepeating = usePlayer((state) => state.isRepeating);
+  const isShuffling = usePlayer((state) => state.isShuffling);
+  const shuffledIds = usePlayer((state) => state.shuffledIds);
+  const localSongs = usePlayer((state) => state.localSongs);
+  const getNextSongId = usePlayer((state) => state.getNextSongId);
   const pathname = usePathname();
   const isPulsePage = pathname === "/pulse";
 
   // まずローカルストアから曲を取得
   const localCurrentSong = useMemo(() => {
-    if (!player.activeId) return null;
-    return player.getLocalSong(player.activeId);
-  }, [player]);
+    if (!activeId) return null;
+    return localSongs.get(String(activeId)) ?? null;
+  }, [activeId, localSongs]);
 
-  const nextSongId = player.getNextSongId();
+  const nextSongId = useMemo(
+    () => getNextSongId(),
+    // getNextSongId 内部が参照する状態が変わった時のみ再計算
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [activeId, ids, isRepeating, isShuffling, shuffledIds, getNextSongId],
+  );
   const localNextSong = useMemo(() => {
     if (!nextSongId) return null;
-    return player.getLocalSong(nextSongId);
-  }, [nextSongId, player]);
+    return localSongs.get(String(nextSongId)) ?? null;
+  }, [nextSongId, localSongs]);
 
   // ローカルストアになければ useGetSongById でフェッチ（オンライン時のみ実行される）
   const { song: fetchedCurrentSong } = useGetSongById(
-    localCurrentSong ? undefined : player.activeId
+    localCurrentSong ? undefined : activeId
   );
   const { song: fetchedNextSong } = useGetSongById(
     localNextSong ? undefined : nextSongId
@@ -153,7 +164,7 @@ const RightSidebar: React.FC<RightSidebarProps> = ({ children }) => {
   const shouldShowToggle = showRightSidebar && isClosed;
 
   return (
-    <div className={twMerge(`flex h-full`, player.activeId && "h-full")}>
+    <div className={twMerge(`flex h-full`, activeId && "h-full")}>
       <main
         className={twMerge(
           "h-full flex-1 overflow-y-auto bg-[#0a0a0f]",
@@ -199,8 +210,8 @@ const RightSidebar: React.FC<RightSidebarProps> = ({ children }) => {
             className={twMerge(
               "h-full overflow-hidden",
               !isClosed && "pl-6 pr-2 pt-2 pb-2",
-              "bg-[#0a0a0f]/95",
-              "backdrop-blur-3xl border-l border-theme-500/20 shadow-[-10px_0_30px_rgba(0,0,0,0.8)]",
+              "bg-[#0a0a0f]",
+              "border-l border-theme-500/20 shadow-[-10px_0_30px_rgba(0,0,0,0.8)]",
               "z-40 relative font-mono",
             )}
           >

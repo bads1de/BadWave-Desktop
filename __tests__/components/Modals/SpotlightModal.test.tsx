@@ -83,5 +83,41 @@ describe("SpotlightModal", () => {
     const { container } = render(<SpotlightModal />);
     expect(container.firstChild).toBeNull();
   });
+
+  it("同一動画を 2 重に再生せず video 要素は 1 本のみ描画する", () => {
+    render(<SpotlightModal />);
+    const videos = document.querySelectorAll("video");
+    expect(videos).toHaveLength(1);
+  });
+
+  it("音量変更で動画の play() を再実行せず音量だけ更新する", () => {
+    const { rerender } = render(<SpotlightModal />);
+    const video = document.querySelector("video") as HTMLVideoElement;
+    expect(window.HTMLMediaElement.prototype.play).toHaveBeenCalledTimes(1);
+    expect(video.volume).toBeCloseTo(0.25);
+
+    (useVolumeStore as unknown as jest.Mock).mockImplementation((selector) => {
+      const state = { volume: 0.8 };
+      return selector ? selector(state) : state;
+    });
+    rerender(<SpotlightModal />);
+
+    expect(window.HTMLMediaElement.prototype.play).toHaveBeenCalledTimes(1);
+    expect(video.volume).toBeCloseTo(0.4);
+  });
+
+  it("useSpotlightModal と useVolumeStore をセレクタ付きでのみ購読する", () => {
+    render(<SpotlightModal />);
+    expect(
+      (useSpotlightModal as unknown as jest.Mock).mock.calls.every(
+        ([selector]) => typeof selector === "function",
+      ),
+    ).toBe(true);
+    expect(
+      (useVolumeStore as unknown as jest.Mock).mock.calls.every(
+        ([selector]) => typeof selector === "function",
+      ),
+    ).toBe(true);
+  });
 });
 

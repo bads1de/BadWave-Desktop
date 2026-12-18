@@ -27,7 +27,7 @@ interface SidebarProps {
 
 const Sidebar: React.FC<SidebarProps> = ({ children }) => {
   const pathname = usePathname();
-  const player = usePlayer();
+  const hasActiveSong = usePlayer((state) => Boolean(state.activeId));
   const { user, userDetails } = useUser();
   const [isCollapsed, setIsCollapsed] = useState(false);
 
@@ -72,12 +72,12 @@ const Sidebar: React.FC<SidebarProps> = ({ children }) => {
       className={twMerge(
         `flex h-full`,
         // Pulse ページでは Player が非表示のため、高さ調整をスキップ
-        player.activeId && !isPulsePage && "h-[calc(100%-80px)]",
+        hasActiveSong && !isPulsePage && "h-[calc(100%-80px)]",
       )}
     >
       <div
         className={twMerge(
-          "flex flex-col gap-y-3 bg-[#0a0a0f]/95 h-full p-3 transition-all duration-500 ease-[cubic_bezier(0.4,0,0.2,1)] backdrop-blur-3xl border-r border-theme-500/20 shadow-[0_0_30px_rgba(0,0,0,0.8)] relative z-50",
+          "flex flex-col gap-y-3 bg-[#0a0a0f] h-full p-3 transition-all duration-500 ease-[cubic_bezier(0.4,0,0.2,1)] border-r border-theme-500/20 shadow-[0_0_30px_rgba(0,0,0,0.8)] relative z-50",
           isCollapsed ? "w-[100px]" : "w-[260px]",
           "hidden md:flex font-mono shrink-0"
         )}
@@ -127,7 +127,7 @@ const Sidebar: React.FC<SidebarProps> = ({ children }) => {
           )}
         </div>
 
-        <Box className="flex-1 bg-transparent border-none shadow-none overflow-y-auto custom-scrollbar">
+        <Box className="flex-1 bg-transparent border-none shadow-none backdrop-blur-none overflow-y-auto custom-scrollbar">
           <div className="flex flex-col gap-y-4 px-1 py-2">
             {routes.map((item) => (
               <SidebarItem

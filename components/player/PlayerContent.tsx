@@ -7,12 +7,13 @@ import { Mic2 } from "lucide-react";
 import { Playlist, Song } from "@/types";
 import LikeButton from "../LikeButton";
 import MediaItem from "../song/MediaItem";
-import SeekBar from "./Seekbar";
+import PlayerProgress from "./PlayerProgress";
 import AddPlaylist from "../playlist/AddPlaylist";
 import useAudioPlayer from "@/hooks/audio/useAudioPlayer";
 import useAudioEqualizer from "@/hooks/audio/useAudioEqualizer";
 import useLyricsStore from "@/hooks/stores/useLyricsStore";
 import useLyricsModalStore from "@/hooks/stores/useLyricsModalStore";
+import useAudioTimeStore from "@/hooks/stores/useAudioTimeStore";
 import usePlaybackRate from "@/hooks/audio/usePlaybackRate";
 import useAudioEffects from "@/hooks/audio/useAudioEffects";
 import { isLocalSong, getPlayablePath } from "@/libs/songUtils";
@@ -39,9 +40,7 @@ const PlayerContent: React.FC<PlayerContentProps> = React.memo(
     const playablePath = getPlayablePath(song);
 
     const {
-      formattedCurrentTime,
       formattedDuration,
-      currentTime,
       duration,
       isPlaying,
       handlePlay,
@@ -54,12 +53,12 @@ const PlayerContent: React.FC<PlayerContentProps> = React.memo(
       isShuffling,
     } = useAudioPlayer(playablePath, song);
 
-    // Discord Rich Presence の更新
+    // Discord Rich Presence の更新（[song, isPlaying] 変化時のみ実行されるため getState で十分）
     useDiscordRpc({
       song,
       isPlaying,
       duration,
-      currentTime,
+      currentTime: useAudioTimeStore.getState().currentTime,
     });
 
     const Icon = isPlaying ? BsPauseFill : BsPlayFill;
@@ -162,20 +161,15 @@ const PlayerContent: React.FC<PlayerContentProps> = React.memo(
               </div>
             </div>
 
-            <div className="flex items-center gap-x-4 mt-4 w-full lg:max-w-[700px] md:max-w-[300px] font-mono text-[10px] tracking-[0.3em] uppercase">
-              <span className="w-[60px] text-right text-theme-500 font-bold opacity-80">
-                {formattedCurrentTime}
-              </span>
-              <SeekBar
-                currentTime={currentTime}
-                duration={duration}
-                onSeek={handleSeek}
-                className="flex-1 h-1"
-              />
-              <span className="w-[60px] text-left text-theme-500/50">
-                {formattedDuration}
-              </span>
-            </div>
+            <PlayerProgress
+              duration={duration}
+              formattedDuration={formattedDuration}
+              onSeek={handleSeek}
+              className="flex items-center gap-x-4 mt-4 w-full lg:max-w-[700px] md:max-w-[300px] font-mono text-[10px] tracking-[0.3em] uppercase"
+              timeClassName="w-[60px] text-right text-theme-500 font-bold opacity-80"
+              durationClassName="w-[60px] text-left text-theme-500/50"
+              seekbarClassName="flex-1 h-1"
+            />
           </div>
 
           <div className="flex w-full justify-end pr-16">
@@ -230,22 +224,13 @@ const PlayerContent: React.FC<PlayerContentProps> = React.memo(
         <LyricsModal
           song={song}
           isPlaying={isPlaying}
-          currentTime={currentTime}
           duration={duration}
-          formattedCurrentTime={formattedCurrentTime}
           formattedDuration={formattedDuration}
           handlePlay={handlePlay}
           handleSeek={handleSeek}
           onPlayNext={onPlayNext}
           onPlayPrevious={onPlayPrevious}
         />
-
-        <style jsx>{`
-          @keyframes spin {
-            from { transform: rotate(0deg); }
-            to { transform: rotate(360deg); }
-          }
-        `}</style>
       </>
     );
   },

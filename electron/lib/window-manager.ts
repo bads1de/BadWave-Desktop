@@ -11,6 +11,48 @@ let miniPlayerWindow: BrowserWindow | null = null;
 /** preload スクリプトの絶対パス（全ウィンドウで共有） */
 const PRELOAD_PATH = path.join(__dirname, "../preload/index.js");
 
+/** ready-to-show が発火しない環境向けのフォールバック表示タイムアウト */
+export const SHOW_FALLBACK_TIMEOUT_MS = 5000;
+
+/**
+ * ウィンドウを show: false で作成し、ready-to-show（またはフォールバックタイマー）で
+ * 白/黒フラッシュなしに 1 回だけ表示する。
+ */
+function attachGracefulShow(win: BrowserWindow, onShown?: () => void) {
+  let shown = false;
+  let fallbackTimer: NodeJS.Timeout | null = null;
+
+  const clearFallback = () => {
+    if (fallbackTimer) {
+      clearTimeout(fallbackTimer);
+      fallbackTimer = null;
+    }
+  };
+
+  const reveal = () => {
+    if (shown) return;
+    shown = true;
+    clearFallback();
+    if (!win.isDestroyed()) {
+      if (!win.isVisible()) {
+        win.show();
+      }
+      onShown?.();
+    }
+  };
+
+  win.once("ready-to-show", reveal);
+  win.once("closed", clearFallback);
+
+  return {
+    scheduleFallback: () => {
+      if (shown || fallbackTimer) return;
+      fallbackTimer = setTimeout(reveal, SHOW_FALLBACK_TIMEOUT_MS);
+    },
+    showNow: reveal,
+  };
+}
+
 /**
  * レンダラーに公開する最小構成の webPreferences。
  * IPC は preload の contextBridge 経由のみ許可する。
@@ -88,7 +130,7 @@ export async function createMiniPlayer(): Promise<BrowserWindow> {
     alwaysOnTop: true,
     skipTaskbar: true,
     transparent: false,
-    hasShadow: true,
+    show: false,
     // アプリ本体と同じサーフェス色（読み込み中の白フラッシュも防ぐ）
     backgroundColor: "#0a0a0f",
     webPreferences: {
@@ -98,9 +140,12 @@ export async function createMiniPlayer(): Promise<BrowserWindow> {
     },
   });
 
+  const { scheduleFallback } = attachGracefulShow(miniPlayerWindow);
+
   // ミニプレイヤー専用HTMLファイルを読み込む
   const htmlPath = path.join(app.getAppPath(), "public", "mini-player.html");
 
+  scheduleFallback();
   await miniPlayerWindow.loadFile(htmlPath);
 
   // ウィンドウが閉じられたときの処理
@@ -127,6 +172,7 @@ export async function createMainWindow() {
     height: 900,
     minWidth: 800,
     minHeight: 600,
+    show: false,
     webPreferences: {
       ...SECURE_WEB_PREFERENCES,
       preload: PRELOAD_PATH,
@@ -166,6 +212,11 @@ export async function createMainWindow() {
     icon: path.join(__dirname, "../../public/logo.png"),
   });
 
+  const { scheduleFallback, showNow } = attachGracefulShow(mainWindow, () => {
+    // Windowsタスクバーのサムネイルツールバーを表示時に設定
+    setupThumbBar(mainWindow!);
+  });
+
   // 開発モードの場合
   if (isDev) {
     debugLog(
@@ -181,6 +232,7 @@ export async function createMainWindow() {
       debugLog(
         "ローカル開発サーバー(http://localhost:3000)に接続を試みます...",
       );
+      scheduleFallback();
       await mainWindow.loadURL("http://localhost:3000");
       debugLog("開発サーバーに接続しました");
     } catch (err) {
@@ -191,6 +243,7 @@ export async function createMainWindow() {
           "別のターミナルで <code>npm run dev</code> を実行してから、アプリを再起動してください。",
         ]),
       );
+      showNow();
     }
   }
   // 本番モードの場合: Standaloneサーバーを起動
@@ -199,11 +252,12 @@ export async function createMainWindow() {
     mainWindow.webContents.closeDevTools();
 
     try {
-      // Next.js Standaloneサーバーを起動
+      // Next.js Standaloneサーバーを起動（main.ts で先行起動済みなら即解決）
       const port = await startNextServer();
       debugLog(`Standaloneサーバーがポート ${port} で起動しました`);
 
       // ローカルサーバーに接続
+      scheduleFallback();
       await mainWindow.loadURL(`http://localhost:${port}`);
       debugLog("Standaloneサーバーに接続しました");
     } catch (err) {
@@ -214,6 +268,7 @@ export async function createMainWindow() {
           `エラー: ${err}`,
         ]),
       );
+      showNow();
     }
   }
 
@@ -225,9 +280,6 @@ export async function createMainWindow() {
       stopNextServer();
     }
   });
-
-  // Windowsタスクバーのサムネイルツールバーを設定
-  setupThumbBar(mainWindow);
 
   return mainWindow;
 }

@@ -14,8 +14,15 @@ jest.mock("@/hooks/auth/useUser", () => ({
   useUser: () => ({ user: { id: "test-user" } }),
 }));
 
-jest.mock("@/hooks/auth/useAuthModal", () => () => ({
-  onOpen: jest.fn(),
+const mockOpenAuthModal = jest.fn();
+const mockUseAuthModal = jest.fn((selector?: (s: any) => any) => {
+  const state = { onOpen: mockOpenAuthModal };
+  return selector ? selector(state) : state;
+});
+
+jest.mock("@/hooks/auth/useAuthModal", () => ({
+  __esModule: true,
+  default: (selector?: (s: any) => any) => mockUseAuthModal(selector),
 }));
 
 jest.mock("@/hooks/utils/useNetworkStatus", () => ({
@@ -79,5 +86,15 @@ describe("AddPlaylist", () => {
     render(<AddPlaylist playlists={mockPlaylists} songId="song-1" songType="regular" />);
     // The trigger renders a button, and clicking it would open the dropdown
     expect(screen.getByTestId("dropdown-menu")).toBeInTheDocument();
+  });
+
+  it("useAuthModal をセレクタ付きでのみ購読する", () => {
+    render(<AddPlaylist playlists={mockPlaylists} songId="song-1" songType="regular" />);
+    expect(mockUseAuthModal).toHaveBeenCalled();
+    expect(
+      mockUseAuthModal.mock.calls.every(
+        ([selector]) => typeof selector === "function",
+      ),
+    ).toBe(true);
   });
 });
