@@ -49,6 +49,8 @@ const mockEngine = {
   currentSongId: null,
   context: { state: "running" },
   resumeContext: jest.fn().mockResolvedValue(undefined),
+  scheduleSuspend: jest.fn(),
+  cancelScheduledSuspend: jest.fn(),
 };
 
 jest.mock("@/libs/audio/AudioEngine", () => ({
@@ -322,5 +324,58 @@ describe("useAudioPlayer", () => {
 
     expect(mockAudio.currentTime).toBe(50);
     expect(useAudioTimeStore.getState().currentTime).toBe(50);
+  });
+
+  it("pause で scheduleSuspend、play で resumeContext、曲ロードで cancelScheduledSuspend を呼ぶこと", () => {
+    const listeners: Record<string, Function> = {};
+    (mockAudio.addEventListener as jest.Mock).mockImplementation((event, cb) => {
+      listeners[event] = cb;
+    });
+
+    const { rerender } = renderHook(
+      ({ url, song }) => useAudioPlayer(url, song as any),
+      {
+        initialProps: { url: songUrl, song: mockSong },
+      }
+    );
+
+    mockEngine.cancelScheduledSuspend.mockClear();
+    mockEngine.scheduleSuspend.mockClear();
+    mockEngine.resumeContext.mockClear();
+
+    act(() => {
+      listeners["pause"]?.();
+    });
+    expect(mockEngine.scheduleSuspend).toHaveBeenCalledTimes(1);
+
+    act(() => {
+      listeners["play"]?.();
+    });
+    expect(mockEngine.resumeContext).toHaveBeenCalledTimes(1);
+
+    rerender({
+      url: "https://example.com/song2.mp3",
+      song: { id: "song-2", title: "Next Song" },
+    });
+    expect(mockEngine.cancelScheduledSuspend).toHaveBeenCalledTimes(1);
+  });
+
+  it("同一曲でのリマウント/再実行時は cancelScheduledSuspend を呼ばないこと", () => {
+    const prevSongId = mockEngine.currentSongId;
+    const prevSrc = mockAudio.src;
+    try {
+      (mockEngine as { currentSongId: string | null }).currentSongId = "song-1";
+      mockAudio.src = songUrl;
+      mockEngine.cancelScheduledSuspend.mockClear();
+
+      renderHook(({ url, song }) => useAudioPlayer(url, song as any), {
+        initialProps: { url: songUrl, song: mockSong },
+      });
+
+      expect(mockEngine.cancelScheduledSuspend).not.toHaveBeenCalled();
+    } finally {
+      mockEngine.currentSongId = prevSongId;
+      mockAudio.src = prevSrc;
+    }
   });
 });

@@ -90,7 +90,7 @@ const useAudioPlayer = (songUrl: string, song?: Song) => {
       setIsRestoring(false);
     }
     // ユーザー操作の同期コンテキストで AudioContext を resume（suspended のままだと無音になる）
-    void engine.resumeContext();
+    void Promise.resolve(engine.resumeContext?.()).catch(() => {});
     setIsPlaying((prev) => !prev);
   }, [isRestoring, setIsRestoring, engine]);
 
@@ -213,7 +213,11 @@ const useAudioPlayer = (songUrl: string, song?: Song) => {
       // 曲がロードされたら再生開始（context resume を先に）
       void (async () => {
         if (engine.context?.state === "suspended") {
-          await engine.resumeContext();
+          try {
+            await engine.resumeContext?.();
+          } catch (e) {
+            console.error("[useAudioPlayer] resumeContext failed:", e);
+          }
         }
         if (audio.paused) {
           try {
@@ -224,9 +228,13 @@ const useAudioPlayer = (songUrl: string, song?: Song) => {
         }
       })();
     };
-    const handlePlay = () => setIsPlaying(true);
+    const handlePlay = () => {
+      setIsPlaying(true);
+      void Promise.resolve(engine.resumeContext?.()).catch(() => {});
+    };
     const handlePause = () => {
       setIsPlaying(false);
+      engine.scheduleSuspend?.();
       const currentActiveId = activeIdRef.current;
       if (currentActiveId) {
         savePlaybackStateRef.current?.(
@@ -289,6 +297,7 @@ const useAudioPlayer = (songUrl: string, song?: Song) => {
       return;
     }
 
+    engine.cancelScheduledSuspend?.();
     engine.currentSongId = newSongId;
     errorHandlerRef.current.resetErrors();
 

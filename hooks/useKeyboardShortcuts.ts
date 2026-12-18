@@ -72,7 +72,9 @@ export const useKeyboardShortcuts = () => {
         case "K": {
           if (audio) {
             if (audio.paused) {
-              AudioEngine.getInstance().resumeContext();
+              void Promise.resolve(
+                AudioEngine.getInstance().resumeContext?.()
+              ).catch(() => {});
               usePlaybackStateStore.getState().setIsRestoring(false);
               audio.play().catch(() => {});
             } else {

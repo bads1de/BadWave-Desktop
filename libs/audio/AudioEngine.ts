@@ -3,9 +3,19 @@ import { EQ_BANDS } from "@/hooks/stores/useEqualizerStore";
 /**
  * オーディオ要素とWeb Audio APIノードを管理するシングルトン
  * Reactのライフサイクル外で永続化し、ページ遷移でも再生を継続する
+ *
+ * パフォーマンス最適化:
+ * - 初期化時は最小グラフ (gainNode -> analyser -> destination) のみ構築
+ * - sourceNode は attachWebAudio() 時に接続（ローカル / CORS 対策を維持）
+ * - EQ・各種エフェクト・Convolver・LFO は有効化時に遅延生成＆動的接続
+ * - 無効化時はフェードアウト完了後にバイパス＆停止（LFO は stop() + disconnect()）
+ * - 一時停止継続時は AudioContext.suspend() でアイドル CPU 消費を抑制
  */
 class AudioEngine {
   private static instance: AudioEngine | null = null;
+  public static readonly SUSPEND_DELAY_MS = 5000;
+  private static readonly BYPASS_DELAY_MS = 350;
+  public static readonly REVERB_BYPASS_DELAY_MS = 3200;
 
   // Audio要素
   public audio: HTMLAudioElement | null = null;
@@ -18,27 +28,50 @@ class AudioEngine {
   public reverbGainNode: GainNode | null = null;
   public convolver: ConvolverNode | null = null;
   public spatialFilter: BiquadFilterNode | null = null;
-  private isSpatialActive = false;
-  private isSlowedReverbActive = false;
 
   // 8D Audio ノード
   public stereoPanner: StereoPannerNode | null = null;
   private lfoOscillator: OscillatorNode | null = null;
   private lfoGain: GainNode | null = null;
-  private is8DAudioActive = false;
 
   // Retro ノード
   public retroLowPass: BiquadFilterNode | null = null;
   public retroHighPass: BiquadFilterNode | null = null;
   public distortionNode: WaveShaperNode | null = null;
-  private isRetroActive = false;
 
   // Bass Boost ノード
   public bassBoostFilter: BiquadFilterNode | null = null;
-  private isBassBoostActive = false;
 
   // Analyser ノード（ビジュアライザー用）
   public analyser: AnalyserNode | null = null;
+
+  // 内部アクティブ / 接続状態
+  private isEqualizerActive = false;
+  private isSpatialActive = false;
+  private isSpatialConnected = false;
+  private isSlowedReverbActive = false;
+  private is8DAudioActive = false;
+  private is8DConnected = false;
+  private isRetroActive = false;
+  private isRetroConnected = false;
+  private isBassBoostActive = false;
+  private isBassBoostConnected = false;
+  private isReverbConnected = false;
+  private isReverbInternalConnected = false;
+
+  // タイマー・キャッシュ
+  private spatialBypassTimer: ReturnType<typeof setTimeout> | null = null;
+  private lfoStopTimer: ReturnType<typeof setTimeout> | null = null;
+  private retroBypassTimer: ReturnType<typeof setTimeout> | null = null;
+  private bassBoostBypassTimer: ReturnType<typeof setTimeout> | null = null;
+  private reverbDisconnectTimer: ReturnType<typeof setTimeout> | null = null;
+  private suspendTimer: ReturnType<typeof setTimeout> | null = null;
+  private distortionCurveCache: Float32Array<ArrayBuffer> | null = null;
+
+  // 動的グラフ差分判定用
+  private connectedChainNodes: AudioNode[] = [];
+  private connectedReverbSource: AudioNode | null = null;
+  private isGraphBuilt = false;
 
   // 状態管理
   public currentSongId: string | null = null;
@@ -71,16 +104,34 @@ class AudioEngine {
     };
   }
 
+  private clearTimer(timer: ReturnType<typeof setTimeout> | null): null {
+    if (timer !== null) {
+      clearTimeout(timer);
+    }
+    return null;
+  }
+
+  private clearAllTimers(): void {
+    this.spatialBypassTimer = this.clearTimer(this.spatialBypassTimer);
+    this.lfoStopTimer = this.clearTimer(this.lfoStopTimer);
+    this.retroBypassTimer = this.clearTimer(this.retroBypassTimer);
+    this.bassBoostBypassTimer = this.clearTimer(this.bassBoostBypassTimer);
+    this.reverbDisconnectTimer = this.clearTimer(this.reverbDisconnectTimer);
+    this.suspendTimer = this.clearTimer(this.suspendTimer);
+  }
+
   private rampParam(
     param: AudioParam,
     value: number,
     duration: number,
-    type: "linear" | "exponential" = "linear",
+    type: "linear" | "exponential" = "linear"
   ): void {
     if (!this.context) return;
     const now = this.context.currentTime;
+    const safeCurrent =
+      type === "exponential" ? Math.max(param.value, 0.0001) : param.value;
     param.cancelScheduledValues(now);
-    param.setValueAtTime(param.value, now);
+    param.setValueAtTime(safeCurrent, now);
     if (type === "exponential") {
       param.exponentialRampToValueAtTime(Math.max(value, 0.0001), now + duration);
     } else {
@@ -88,9 +139,16 @@ class AudioEngine {
     }
   }
 
+  private resetParam(param: AudioParam, value: number): void {
+    const now = this.context?.currentTime || 0;
+    param.cancelScheduledValues(now);
+    param.setValueAtTime(value, now);
+    param.value = value;
+  }
+
   /**
-   * Web Audio API グラフを初期化（イコライザー、リバーブ含む）
-   * 一度だけ呼ばれる
+   * Web Audio API グラフを最小構成で初期化
+   * gainNode -> analyser -> destination
    *
    * 注意: MediaElementSource はここでは張らない。
    * 再生対象が決まった attachWebAudio() で張る。
@@ -101,133 +159,21 @@ class AudioEngine {
     try {
       this.context = new AudioContext();
 
-      // --- ノード作成 ---
-
-      // 6バンドイコライザーフィルターを作成
-      this.filters = EQ_BANDS.map((band, index) => {
-        const filter = this.context!.createBiquadFilter();
-        if (index === 0) {
-          filter.type = "lowshelf";
-        } else if (index === EQ_BANDS.length - 1) {
-          filter.type = "highshelf";
-        } else {
-          filter.type = "peaking";
-          filter.Q.value = 1.4;
-        }
-        filter.frequency.value = band.freq;
-        filter.gain.value = 0;
-        return filter;
-      });
-
-      // 空間オーディオ用（ダンスホール風）フィルタ
-      // LowPassフィルタで高音を削り、こもった音を作る
-      this.spatialFilter = this.context.createBiquadFilter();
-      this.spatialFilter.type = "lowpass";
-      this.spatialFilter.frequency.value = 22050; // デフォルトは全通（エフェクトなし）
-      this.spatialFilter.Q.value = 1.0; // 少し共振させて「箱鳴り」感を出す
-
-      // マスターゲインノード
+      // マスターゲインノードのみ作成
       this.gainNode = this.context.createGain();
       this.gainNode.gain.value = 1;
 
-      // リバーブ用コンボルバーとゲインノード
-      this.convolver = this.context.createConvolver();
-      this.reverbGainNode = this.context.createGain();
-      this.reverbGainNode.gain.value = 0;
-
-      // インパルス応答を生成
-      this.setupImpulseResponse();
-
-      // --- 8D Audio ノード作成 ---
-      this.stereoPanner = this.context.createStereoPanner();
-      this.stereoPanner.pan.value = 0; // 中央から開始
-
-      // LFO (Low Frequency Oscillator) でパン値を自動制御
-      this.lfoOscillator = this.context.createOscillator();
-      this.lfoOscillator.type = "sine";
-      this.lfoOscillator.frequency.value = 0.25; // 4秒で1周（デフォルト）
-
-      this.lfoGain = this.context.createGain();
-      this.lfoGain.gain.value = 0; // 初期はOFF（8D無効）
-
-      // LFO -> LFOGain -> StereoPanner.pan
-      this.lfoOscillator.connect(this.lfoGain);
-      this.lfoGain.connect(this.stereoPanner.pan);
-      this.lfoOscillator.start();
-
-      // --- Retro ノード作成 ---
-      // High Pass: 低音を削る
-      this.retroHighPass = this.context.createBiquadFilter();
-      this.retroHighPass.type = "highpass";
-      this.retroHighPass.frequency.value = 10; // 初期は実質全通（10Hz）
-      this.retroHighPass.Q.value = 0.5;
-
-      // Low Pass (High Cut): 高音を削る
-      this.retroLowPass = this.context.createBiquadFilter();
-      this.retroLowPass.type = "lowpass";
-      this.retroLowPass.frequency.value = 22050; // 初期は全通
-      this.retroLowPass.Q.value = 0.5;
-
-      // Distortion (WaveShaper): 歪みを追加
-      this.distortionNode = this.context.createWaveShaper();
-      this.distortionNode.oversample = "4x";
-
-      // --- Bass Boost ノード作成 ---
-      this.bassBoostFilter = this.context.createBiquadFilter();
-      this.bassBoostFilter.type = "lowshelf";
-      this.bassBoostFilter.frequency.value = 100; // 100Hzを中心に
-      this.bassBoostFilter.gain.value = 0; // 初期はOFF (0dB)
-
-      // --- Analyser ノード作成（ビジュアライザー用） ---
+      // Analyser ノード（ビジュアライザー用）は常時維持
       this.analyser = this.context.createAnalyser();
       this.analyser.fftSize = 256;
       this.analyser.smoothingTimeConstant = 0.8;
 
-      // --- 接続 (Routing) ---
-      // Source は attachWebAudio() で後から filters[0] に接続する
-      // Main Path: (Source) -> EQ -> Spatial -> 8D Panner -> Retro -> Bass -> MasterGain -> Dest
-      const firstFilter = this.filters[0];
-      if (!firstFilter) {
-        throw new Error("EQ filters not created");
-      }
-      let currentNode: AudioNode = firstFilter;
-
-      for (let i = 1; i < this.filters.length; i++) {
-        currentNode.connect(this.filters[i]);
-        currentNode = this.filters[i];
-      }
-
-      // Spatial Filter 接続
-      const spatial = this.spatialFilter;
-      if (!spatial) throw new Error("spatialFilter not created");
-      currentNode.connect(spatial);
-      currentNode = spatial;
-
-      // 8D Audio Panner 接続
-      currentNode.connect(this.stereoPanner);
-      currentNode = this.stereoPanner;
-
-      // Retro Filters 接続 (HighPass -> LowPass -> Distortion)
-      currentNode.connect(this.retroHighPass);
-      this.retroHighPass.connect(this.retroLowPass);
-      currentNode = this.retroLowPass;
-
-      // Distortion 接続
-      currentNode.connect(this.distortionNode);
-      currentNode = this.distortionNode;
-
-      // Bass Boost 接続
-      currentNode.connect(this.bassBoostFilter);
-      currentNode = this.bassBoostFilter;
-
-      currentNode.connect(this.gainNode);
       this.gainNode.connect(this.analyser);
       this.analyser.connect(this.context.destination);
 
-      // Reverb Path: (After effects) -> ReverbGain -> Convolver -> MasterGain
-      this.stereoPanner.connect(this.reverbGainNode);
-      this.reverbGainNode.connect(this.convolver);
-      this.convolver.connect(this.gainNode);
+      this.isGraphBuilt = false;
+      this.connectedChainNodes = [];
+      this.connectedReverbSource = null;
 
       this.isInitialized = true;
       this.initListeners.forEach((listener) => listener());
@@ -244,15 +190,196 @@ class AudioEngine {
    */
   public attachWebAudio(): void {
     if (this.webAudioAttached) return;
-    if (!this.audio || !this.context || this.filters.length === 0) return;
+    if (!this.audio || !this.context || !this.gainNode) return;
 
     try {
       this.sourceNode = this.context.createMediaElementSource(this.audio);
-      this.sourceNode.connect(this.filters[0]);
       this.webAudioAttached = true;
+      this.isGraphBuilt = false;
+      this.rebuildAudioGraph();
     } catch (e) {
       console.error("[AudioEngine] attachWebAudio failed:", e);
     }
+  }
+
+  private rebuildAudioGraph(): void {
+    if (!this.context || !this.sourceNode || !this.gainNode) return;
+
+    const nextChain: AudioNode[] = [];
+    if (this.isEqualizerActive && this.filters.length > 0) {
+      nextChain.push(...this.filters);
+    }
+    if (this.isSpatialConnected && this.spatialFilter) {
+      nextChain.push(this.spatialFilter);
+    }
+    if (this.is8DConnected && this.stereoPanner) {
+      nextChain.push(this.stereoPanner);
+    }
+    if (
+      this.isRetroConnected &&
+      this.retroHighPass &&
+      this.retroLowPass &&
+      this.distortionNode
+    ) {
+      nextChain.push(
+        this.retroHighPass,
+        this.retroLowPass,
+        this.distortionNode
+      );
+    }
+    if (this.isBassBoostConnected && this.bassBoostFilter) {
+      nextChain.push(this.bassBoostFilter);
+    }
+
+    const nextReverbEnabled =
+      this.isReverbConnected &&
+      Boolean(this.reverbGainNode) &&
+      Boolean(this.convolver);
+    const nextReverbSource = nextReverbEnabled
+      ? (nextChain[nextChain.length - 1] ?? this.sourceNode)
+      : null;
+
+    const isSameChain =
+      this.isGraphBuilt &&
+      nextChain.length === this.connectedChainNodes.length &&
+      nextChain.every((node, i) => node === this.connectedChainNodes[i]);
+    const isSameReverb = nextReverbSource === this.connectedReverbSource;
+
+    if (isSameChain && isSameReverb) return;
+
+    // 前回の接続を切断
+    this.sourceNode.disconnect();
+    this.connectedChainNodes.forEach((node) => node.disconnect());
+
+    if (!nextReverbEnabled && this.isReverbInternalConnected) {
+      this.reverbGainNode?.disconnect();
+      this.convolver?.disconnect();
+      this.isReverbInternalConnected = false;
+    }
+
+    // メイン経路を直列接続
+    let currentNode: AudioNode = this.sourceNode;
+    for (const node of nextChain) {
+      currentNode.connect(node);
+      currentNode = node;
+    }
+    currentNode.connect(this.gainNode);
+
+    // リバーブ経路（必要時のみ並列接続）
+    if (nextReverbEnabled && this.reverbGainNode && this.convolver) {
+      currentNode.connect(this.reverbGainNode);
+      if (!this.isReverbInternalConnected) {
+        this.reverbGainNode.connect(this.convolver);
+        this.convolver.connect(this.gainNode);
+        this.isReverbInternalConnected = true;
+      }
+    }
+
+    this.connectedChainNodes = nextChain;
+    this.connectedReverbSource = nextReverbSource;
+    this.isGraphBuilt = true;
+  }
+
+  private ensureEqualizerNodes(): void {
+    if (!this.context || this.filters.length > 0) return;
+
+    this.filters = EQ_BANDS.map((band, index) => {
+      const filter = this.context!.createBiquadFilter();
+      if (index === 0) {
+        filter.type = "lowshelf";
+      } else if (index === EQ_BANDS.length - 1) {
+        filter.type = "highshelf";
+      } else {
+        filter.type = "peaking";
+        filter.Q.value = 1.4;
+      }
+      filter.frequency.value = band.freq;
+      filter.gain.value = 0;
+      return filter;
+    });
+  }
+
+  private ensureSpatialNode(): void {
+    if (!this.context || this.spatialFilter) return;
+
+    this.spatialFilter = this.context.createBiquadFilter();
+    this.spatialFilter.type = "lowpass";
+    this.spatialFilter.frequency.value = 22050;
+    this.spatialFilter.Q.value = 1.0;
+  }
+
+  private ensureReverbNodes(): void {
+    if (!this.context || (this.reverbGainNode && this.convolver)) return;
+
+    this.reverbGainNode = this.context.createGain();
+    this.reverbGainNode.gain.value = 0;
+    this.convolver = this.context.createConvolver();
+    this.setupImpulseResponse();
+  }
+
+  private ensure8DNodes(rotationPeriod: number): void {
+    if (!this.context) return;
+
+    if (!this.stereoPanner) {
+      this.stereoPanner = this.context.createStereoPanner();
+      this.stereoPanner.pan.value = 0;
+    }
+
+    if (!this.lfoGain) {
+      this.lfoGain = this.context.createGain();
+      this.lfoGain.gain.value = 0;
+      this.lfoGain.connect(this.stereoPanner.pan);
+    }
+
+    if (!this.lfoOscillator) {
+      this.lfoOscillator = this.context.createOscillator();
+      this.lfoOscillator.type = "sine";
+      this.lfoOscillator.frequency.value = 1 / rotationPeriod;
+      this.lfoOscillator.connect(this.lfoGain);
+      this.lfoOscillator.start();
+    }
+  }
+
+  private stopLfoOscillator(): void {
+    if (!this.lfoOscillator) return;
+    try {
+      this.lfoOscillator.stop();
+    } catch {
+      // already stopped
+    }
+    this.lfoOscillator.disconnect();
+    this.lfoOscillator = null;
+  }
+
+  private ensureRetroNodes(): void {
+    if (
+      !this.context ||
+      (this.retroHighPass && this.retroLowPass && this.distortionNode)
+    ) {
+      return;
+    }
+
+    this.retroHighPass = this.context.createBiquadFilter();
+    this.retroHighPass.type = "highpass";
+    this.retroHighPass.frequency.value = 10;
+    this.retroHighPass.Q.value = 0.5;
+
+    this.retroLowPass = this.context.createBiquadFilter();
+    this.retroLowPass.type = "lowpass";
+    this.retroLowPass.frequency.value = 22050;
+    this.retroLowPass.Q.value = 0.5;
+
+    this.distortionNode = this.context.createWaveShaper();
+    this.distortionNode.oversample = "4x";
+  }
+
+  private ensureBassBoostNode(): void {
+    if (!this.context || this.bassBoostFilter) return;
+
+    this.bassBoostFilter = this.context.createBiquadFilter();
+    this.bassBoostFilter.type = "lowshelf";
+    this.bassBoostFilter.frequency.value = 100;
+    this.bassBoostFilter.gain.value = 0;
   }
 
   private setupImpulseResponse(): void {
@@ -274,15 +401,18 @@ class AudioEngine {
   }
 
   /**
-   * ディストーションカーブを生成
-   * amount: 0 ~ 100+ (大きいほど歪む)
+   * ディストーションカーブを生成（キャッシュして再利用）
    */
   private makeDistortionCurve(amount: number): Float32Array<ArrayBuffer> {
+    if (this.distortionCurveCache && amount === 10) {
+      return this.distortionCurveCache;
+    }
+
     const k = typeof amount === "number" ? amount : 50;
     const n_samples = 44100;
     // WaveShaperNode expects a Float32Array backed by an ArrayBuffer.
     const curve = new Float32Array(
-      new ArrayBuffer(n_samples * Float32Array.BYTES_PER_ELEMENT),
+      new ArrayBuffer(n_samples * Float32Array.BYTES_PER_ELEMENT)
     );
     const deg = Math.PI / 180;
 
@@ -290,25 +420,124 @@ class AudioEngine {
       const x = (i * 2) / n_samples - 1;
       curve[i] = ((3 + k) * x * 20 * deg) / (Math.PI + k * Math.abs(x));
     }
+
+    if (amount === 10) {
+      this.distortionCurveCache = curve;
+    }
     return curve;
   }
 
   /**
-   * AudioContextをresumeする（ユーザー操作後に呼ぶ）
+   * AudioContextをresumeする（予約済み suspend は即座に解除）
    */
   public async resumeContext(): Promise<void> {
+    this.cancelScheduledSuspend();
     if (this.context && this.context.state === "suspended") {
       await this.context.resume();
     }
   }
 
   /**
-   * リバーブ量 (Wet/Dry の Wet成分) を設定 (0.0 - 1.0)
-   * ※直接呼び出すのではなく、updateReverbState経由で使用する
+   * AudioContextをsuspendする（アイドル時のCPU・バッテリー消費抑制）
+   */
+  public async suspendContext(): Promise<void> {
+    this.cancelScheduledSuspend();
+    if (this.context && this.context.state === "running") {
+      try {
+        await this.context.suspend();
+      } catch {
+        // close 競合や状態遷移エラーによる Unhandled Rejection を防止
+      }
+    }
+  }
+
+  /**
+   * 一定時間の一時停止継続後に AudioContext を suspend する予約を入れる
+   */
+  public scheduleSuspend(delayMs = AudioEngine.SUSPEND_DELAY_MS): void {
+    this.cancelScheduledSuspend();
+    if (!this.context || this.context.state !== "running") return;
+
+    this.suspendTimer = setTimeout(() => {
+      this.suspendTimer = null;
+      if (this.audio?.paused !== false) {
+        void this.suspendContext();
+      }
+    }, delayMs);
+  }
+
+  /**
+   * 予約中の suspend をキャンセルする（曲切替・再生再開時）
+   */
+  public cancelScheduledSuspend(): void {
+    this.suspendTimer = this.clearTimer(this.suspendTimer);
+  }
+
+  /**
+   * 6バンドイコライザーの設定を適用（全0またはOFF時は動的バイパス）
+   */
+  public setEqualizer(enabled: boolean, gains: number[]): void {
+    if (!this.context) return;
+
+    const hasActiveGain = enabled && gains.some((gain) => gain !== 0);
+    if (hasActiveGain) {
+      this.ensureEqualizerNodes();
+      this.filters.forEach((filter, index) => {
+        filter.gain.value = gains[index] ?? 0;
+      });
+      this.isEqualizerActive = true;
+      this.rebuildAudioGraph();
+      return;
+    }
+
+    if (this.filters.length > 0) {
+      this.filters.forEach((filter) => {
+        filter.gain.value = 0;
+      });
+    }
+
+    if (this.isEqualizerActive) {
+      this.isEqualizerActive = false;
+      this.rebuildAudioGraph();
+    }
+  }
+
+  /**
+   * リバーブ量 (Wet/Dry の Wet成分) を設定 (0.0 - 2.0)
+   * 初回有効化時のみ Convolver と 3 秒インパルス応答を生成し、0 で遅延切断する
    */
   public setReverbGain(value: number): void {
+    const clamped = Math.max(0, Math.min(value, 2.0));
+
+    if (clamped > 0) {
+      if (!this.context) return;
+      this.reverbDisconnectTimer = this.clearTimer(this.reverbDisconnectTimer);
+      this.ensureReverbNodes();
+      if (this.reverbGainNode) {
+        this.reverbGainNode.gain.value = clamped;
+      }
+      this.isReverbConnected = true;
+      this.rebuildAudioGraph();
+      return;
+    }
+
     if (this.reverbGainNode) {
-      this.reverbGainNode.gain.value = Math.max(0, Math.min(value, 2.0));
+      this.reverbGainNode.gain.value = 0;
+    }
+
+    if (this.isReverbConnected) {
+      this.reverbDisconnectTimer = this.clearTimer(this.reverbDisconnectTimer);
+      this.reverbDisconnectTimer = setTimeout(() => {
+        this.reverbDisconnectTimer = null;
+        if (
+          !this.isSpatialActive &&
+          !this.isSlowedReverbActive &&
+          (this.reverbGainNode?.gain.value ?? 0) === 0
+        ) {
+          this.isReverbConnected = false;
+          this.rebuildAudioGraph();
+        }
+      }, AudioEngine.REVERB_BYPASS_DELAY_MS);
     }
   }
 
@@ -330,19 +559,33 @@ class AudioEngine {
    * 空間オーディオ（Spatial Mode）の有効/無効切り替え
    */
   public setSpatialMode(enabled: boolean): void {
-    if (!this.spatialFilter) return;
+    if (!this.context) return;
 
     this.isSpatialActive = enabled;
 
     if (enabled) {
-      // ON: 800Hz以上をカット（こもらせる）
-      this.rampParam(this.spatialFilter.frequency, 800, 0.2, "exponential");
-    } else {
-      // OFF: 22050Hz (全通)
+      this.spatialBypassTimer = this.clearTimer(this.spatialBypassTimer);
+      this.ensureSpatialNode();
+      this.isSpatialConnected = true;
+      this.rebuildAudioGraph();
+      if (this.spatialFilter) {
+        this.rampParam(this.spatialFilter.frequency, 800, 0.2, "exponential");
+      }
+    } else if (this.spatialFilter && this.isSpatialConnected) {
       this.rampParam(this.spatialFilter.frequency, 22050, 0.2, "exponential");
+      this.spatialBypassTimer = this.clearTimer(this.spatialBypassTimer);
+      this.spatialBypassTimer = setTimeout(() => {
+        this.spatialBypassTimer = null;
+        if (!this.isSpatialActive) {
+          if (this.spatialFilter) {
+            this.resetParam(this.spatialFilter.frequency, 22050);
+          }
+          this.isSpatialConnected = false;
+          this.rebuildAudioGraph();
+        }
+      }, AudioEngine.BYPASS_DELAY_MS);
     }
 
-    // リバーブ状態を更新
     this.updateReverbState();
   }
 
@@ -356,14 +599,11 @@ class AudioEngine {
 
   /**
    * ピッチ補正（preservesPitch）の設定
-   * true: 速度を変えても音程を維持する（通常）
-   * false: 速度を変えると音程も変わる（テープ再生風、Slowed+Reverb用）
    */
   public setPreservesPitch(preserve: boolean): void {
     if (!this.audio) return;
 
     this.audio.preservesPitch = preserve;
-    // クロスブラウザ対応
     const audio = this.audio as HTMLAudioElement & {
       mozPreservesPitch?: boolean;
       webkitPreservesPitch?: boolean;
@@ -378,33 +618,53 @@ class AudioEngine {
 
   /**
    * 8D Audio（自動パンニング）の有効/無効を切り替え
-   * @param enabled 有効にするかどうか
-   * @param rotationPeriod 1周にかかる秒数（デフォルト4秒）
    */
   public set8DAudioMode(enabled: boolean, rotationPeriod = 4): void {
-    if (!this.lfoGain || !this.lfoOscillator) return;
+    if (!this.context) return;
 
     if (enabled) {
-      // LFOゲインを1にして回転を有効化
-      this.rampParam(this.lfoGain.gain, 1, 0.3, "linear");
-      // 回転速度を設定
-      this.lfoOscillator.frequency.value = 1 / rotationPeriod;
+      this.lfoStopTimer = this.clearTimer(this.lfoStopTimer);
+      this.ensure8DNodes(rotationPeriod);
       this.is8DAudioActive = true;
-    } else {
-      // LFOゲインを0にして回転を停止
-      this.rampParam(this.lfoGain.gain, 0, 0.3, "linear");
-      this.is8DAudioActive = false;
+      this.is8DConnected = true;
+      this.rebuildAudioGraph();
+      if (this.lfoOscillator && this.lfoGain) {
+        this.lfoOscillator.frequency.value = 1 / rotationPeriod;
+        this.rampParam(this.lfoGain.gain, 1, 0.3, "linear");
+      }
+      return;
     }
+
+    this.is8DAudioActive = false;
+    if (!this.is8DConnected && !this.lfoOscillator) return;
+
+    if (this.lfoGain) {
+      this.rampParam(this.lfoGain.gain, 0, 0.3, "linear");
+    }
+
+    this.lfoStopTimer = this.clearTimer(this.lfoStopTimer);
+    this.lfoStopTimer = setTimeout(() => {
+      this.lfoStopTimer = null;
+      if (!this.is8DAudioActive) {
+        this.stopLfoOscillator();
+        if (this.lfoGain) {
+          this.resetParam(this.lfoGain.gain, 0);
+        }
+        if (this.stereoPanner) {
+          this.stereoPanner.pan.value = 0;
+        }
+        this.is8DConnected = false;
+        this.rebuildAudioGraph();
+      }
+    }, AudioEngine.BYPASS_DELAY_MS);
   }
 
   /**
    * 8D Audioの回転速度を変更（有効時のみ効果あり）
-   * @param rotationPeriod 1周にかかる秒数
    */
   public set8DRotationSpeed(rotationPeriod: number): void {
     if (!this.lfoOscillator || !this.is8DAudioActive) return;
 
-    // 周波数 = 1 / 周期（秒）
     const frequency = 1 / rotationPeriod;
     this.rampParam(this.lfoOscillator.frequency, frequency, 0.1, "linear");
   }
@@ -415,49 +675,61 @@ class AudioEngine {
 
   /**
    * Retro モードの有効/無効を切り替え
-   * 80年代カセットテープ / 32kbps風の劣化サウンド
    */
   public setRetroMode(enabled: boolean): void {
-    if (
-      !this.retroLowPass ||
-      !this.retroHighPass ||
-      !this.distortionNode ||
-      !this.context
-    ) {
+    if (!this.context) return;
+
+    if (enabled) {
+      this.retroBypassTimer = this.clearTimer(this.retroBypassTimer);
+      this.ensureRetroNodes();
+      this.isRetroActive = true;
+      this.isRetroConnected = true;
+      this.rebuildAudioGraph();
+
+      if (this.retroHighPass && this.retroLowPass && this.distortionNode) {
+        this.rampParam(this.retroHighPass.frequency, 400, 0.3, "exponential");
+        this.retroHighPass.Q.value = 1.0;
+
+        this.rampParam(this.retroLowPass.frequency, 2500, 0.3, "exponential");
+        this.retroLowPass.Q.value = 1.0;
+
+        this.distortionNode.curve = this.makeDistortionCurve(10);
+      }
       return;
     }
 
-    if (enabled) {
-      // 32kbps m4a / 80年代ラジカセ風（歪み + 帯域制限）
+    this.isRetroActive = false;
+    if (!this.isRetroConnected) return;
 
-      // HighPass: 400Hz以下をカット (こもらせる)
-      this.rampParam(this.retroHighPass.frequency, 400, 0.3, "exponential");
-      this.retroHighPass.Q.value = 1.0;
-
-      // LowPass: 2500Hz以上をカット (AMラジオ/電話のような狭帯域)
-      this.rampParam(this.retroLowPass.frequency, 2500, 0.3, "exponential");
-      this.retroLowPass.Q.value = 1.0;
-
-      // Distortion: 音割れを防ぐため大幅に低減 (ほぼ隠し味/サチュレーション程度)
-      // amount=10 くらいで歪み感を抑える
-      this.distortionNode.curve = this.makeDistortionCurve(10);
-
-      this.isRetroActive = true;
-    } else {
-      // フィルターを全通に戻す
-      // HighPass -> 10Hz (0にはできないため低い値)
+    if (this.retroHighPass && this.retroLowPass && this.distortionNode) {
       this.rampParam(this.retroHighPass.frequency, 10, 0.3, "exponential");
       this.retroHighPass.Q.value = 0.5;
 
-      // LowPass -> 22050Hz
       this.rampParam(this.retroLowPass.frequency, 22050, 0.3, "exponential");
       this.retroLowPass.Q.value = 0.5;
 
-      // Distortion解除
       this.distortionNode.curve = null;
-
-      this.isRetroActive = false;
     }
+
+    this.retroBypassTimer = this.clearTimer(this.retroBypassTimer);
+    this.retroBypassTimer = setTimeout(() => {
+      this.retroBypassTimer = null;
+      if (!this.isRetroActive) {
+        if (this.retroHighPass) {
+          this.resetParam(this.retroHighPass.frequency, 10);
+          this.retroHighPass.Q.value = 0.5;
+        }
+        if (this.retroLowPass) {
+          this.resetParam(this.retroLowPass.frequency, 22050);
+          this.retroLowPass.Q.value = 0.5;
+        }
+        if (this.distortionNode) {
+          this.distortionNode.curve = null;
+        }
+        this.isRetroConnected = false;
+        this.rebuildAudioGraph();
+      }
+    }, AudioEngine.BYPASS_DELAY_MS);
   }
 
   // ========================================
@@ -466,32 +738,49 @@ class AudioEngine {
 
   /**
    * Bass Boost の有効/無効を切り替え
-   * 低域を+9dBブーストして迫力のあるサウンドに
    */
   public setBassBoostMode(enabled: boolean): void {
-    if (!this.bassBoostFilter || !this.context) return;
+    if (!this.context) return;
 
     if (enabled) {
-      // +9dB の重低音ブースト
-      this.rampParam(this.bassBoostFilter.gain, 9, 0.2, "linear");
+      this.bassBoostBypassTimer = this.clearTimer(this.bassBoostBypassTimer);
+      this.ensureBassBoostNode();
       this.isBassBoostActive = true;
-    } else {
-      // 0dB に戻す
-      this.rampParam(this.bassBoostFilter.gain, 0, 0.2, "linear");
-      this.isBassBoostActive = false;
+      this.isBassBoostConnected = true;
+      this.rebuildAudioGraph();
+      if (this.bassBoostFilter) {
+        this.rampParam(this.bassBoostFilter.gain, 9, 0.2, "linear");
+      }
+      return;
     }
+
+    this.isBassBoostActive = false;
+    if (!this.isBassBoostConnected) return;
+
+    if (this.bassBoostFilter) {
+      this.rampParam(this.bassBoostFilter.gain, 0, 0.2, "linear");
+    }
+
+    this.bassBoostBypassTimer = this.clearTimer(this.bassBoostBypassTimer);
+    this.bassBoostBypassTimer = setTimeout(() => {
+      this.bassBoostBypassTimer = null;
+      if (!this.isBassBoostActive) {
+        if (this.bassBoostFilter) {
+          this.resetParam(this.bassBoostFilter.gain, 0);
+        }
+        this.isBassBoostConnected = false;
+        this.rebuildAudioGraph();
+      }
+    }, AudioEngine.BYPASS_DELAY_MS);
   }
 
   /**
    * AudioContext とオーディオノードを破棄する
    */
   public dispose(): void {
-    try {
-      this.lfoOscillator?.stop();
-    } catch {
-      // already stopped
-    }
-    this.lfoOscillator?.disconnect();
+    this.clearAllTimers();
+    this.stopLfoOscillator();
+
     this.lfoGain?.disconnect();
     this.sourceNode?.disconnect();
     this.filters.forEach((f) => f.disconnect());
@@ -518,13 +807,30 @@ class AudioEngine {
     this.convolver = null;
     this.spatialFilter = null;
     this.stereoPanner = null;
-    this.lfoOscillator = null;
     this.lfoGain = null;
     this.retroLowPass = null;
     this.retroHighPass = null;
     this.distortionNode = null;
     this.bassBoostFilter = null;
     this.analyser = null;
+
+    this.isEqualizerActive = false;
+    this.isSpatialActive = false;
+    this.isSpatialConnected = false;
+    this.isSlowedReverbActive = false;
+    this.is8DAudioActive = false;
+    this.is8DConnected = false;
+    this.isRetroActive = false;
+    this.isRetroConnected = false;
+    this.isBassBoostActive = false;
+    this.isBassBoostConnected = false;
+    this.isReverbConnected = false;
+    this.isReverbInternalConnected = false;
+    this.connectedChainNodes = [];
+    this.connectedReverbSource = null;
+    this.isGraphBuilt = false;
+    this.distortionCurveCache = null;
+
     this.isInitialized = false;
     this.webAudioAttached = false;
     this.initListeners.clear();
