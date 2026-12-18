@@ -12,7 +12,7 @@ import DeletePlaylistSongsBtn from "@/components/playlist/DeletePlaylistSongsBtn
 import { useState, memo, useCallback } from "react";
 import PreviewDownloadModal from "@/components/modals/DownloadPreviewModal";
 import useDownload from "@/hooks/data/useDownload";
-import { Download } from "lucide-react";
+import { Download, Sparkles } from "lucide-react";
 import { downloadFile } from "@/libs/utils";
 import { useUser } from "@/hooks/auth/useUser";
 import useDownloadSong from "@/hooks/utils/useDownloadSong";
@@ -32,6 +32,9 @@ const SongOptionsPopover: React.FC<SongOptionsPopoverProps> = memo(
     const { user } = useUser();
     const { isOnline } = useNetworkStatus();
     const [isDownloadModalOpen, setIsDownloadModalOpen] = useState(false);
+    const [downloadModalTab, setDownloadModalTab] = useState<
+      "audio" | "video" | "visualizer"
+    >("audio");
     const { fileUrl: audioUrl } = useDownload(song.song_path);
     const [, setIsLoading] = useState(false);
 
@@ -65,13 +68,15 @@ const SongOptionsPopover: React.FC<SongOptionsPopoverProps> = memo(
     const isPlaylistCreator =
       playlistId && playlistUserId && user?.id === playlistUserId;
 
-    // オフライン時のメニューを表示しない
-    if (!isOnline) {
+    // オフライン時はダウンロード済み・ローカル曲のみビジュアライザー等のローカル操作を許可する
+    const canUseOfflineMenu = isDownloaded || isLocal;
+    if (!isOnline && !canUseOfflineMenu) {
       return null;
     }
 
-    // ダウンロード以外のオプションが表示されるか確認
-    const hasOtherOptions = user || isPlaylistCreator;
+    // オンライン時のみダウンロード以外のオプションを表示
+    const hasOnlineTopOptions = isOnline;
+    const hasOtherOptions = isOnline && Boolean(user || isPlaylistCreator);
 
     return (
       <>
@@ -89,50 +94,77 @@ const SongOptionsPopover: React.FC<SongOptionsPopoverProps> = memo(
             className="w-56 p-0 bg-[#0a0a0f] border-theme-500/40 font-mono shadow-[0_0_30px_rgba(0,0,0,0.8)] rounded-none"
           >
             <div className="flex flex-col text-[10px] uppercase tracking-widest">
-              <div className="px-4 py-3">
-                <DisabledOverlay disabled={isLocal}>
-                  <LikeButton
-                    songId={song.id}
-                    songType={"regular"}
-                    showText={true}
-                    disabled={isLocal}
-                    size={18}
-                  />
-                </DisabledOverlay>
-              </div>
+              {hasOnlineTopOptions && (
+                <>
+                  <div className="px-4 py-3">
+                    <DisabledOverlay disabled={isLocal}>
+                      <LikeButton
+                        songId={song.id}
+                        songType={"regular"}
+                        showText={true}
+                        disabled={isLocal}
+                        size={18}
+                      />
+                    </DisabledOverlay>
+                  </div>
 
-              {isPlaylistCreator && (
-                <div className="px-4 py-3 border-t border-theme-500/10">
-                  <DisabledOverlay disabled={isLocal}>
-                    <DeletePlaylistSongsBtn
-                      songId={song.id}
-                      playlistId={playlistId}
-                      showText={true}
-                      disabled={isLocal}
-                    />
-                  </DisabledOverlay>
-                </div>
+                  {isPlaylistCreator && (
+                    <div className="px-4 py-3 border-t border-theme-500/10">
+                      <DisabledOverlay disabled={isLocal}>
+                        <DeletePlaylistSongsBtn
+                          songId={song.id}
+                          playlistId={playlistId}
+                          showText={true}
+                          disabled={isLocal}
+                        />
+                      </DisabledOverlay>
+                    </div>
+                  )}
+
+                  <div
+                    className={`px-4 py-3 ${
+                      hasOtherOptions ? "border-t border-theme-500/10" : ""
+                    }`}
+                  >
+                    <button
+                      className="w-full flex items-center text-theme-500/60 hover:text-white transition-all duration-300 group"
+                      onClick={() => {
+                        setDownloadModalTab("audio");
+                        setIsDownloadModalOpen(true);
+                      }}
+                    >
+                      <Download
+                        size={16}
+                        className="mr-3 group-hover:text-theme-500"
+                      />
+                      {"// EXTRACT_ASSET"}
+                    </button>
+                  </div>
+                </>
               )}
 
               <div
                 className={`px-4 py-3 ${
-                  hasOtherOptions ? "border-t border-theme-500/10" : ""
+                  hasOnlineTopOptions ? "border-t border-theme-500/10" : ""
                 }`}
               >
                 <button
                   className="w-full flex items-center text-theme-500/60 hover:text-white transition-all duration-300 group"
-                  onClick={() => setIsDownloadModalOpen(true)}
+                  onClick={() => {
+                    setDownloadModalTab("visualizer");
+                    setIsDownloadModalOpen(true);
+                  }}
                 >
-                  <Download
+                  <Sparkles
                     size={16}
                     className="mr-3 group-hover:text-theme-500"
                   />
-                  {"// EXTRACT_ASSET"}
+                  {"// RENDER_VISUALIZER"}
                 </button>
               </div>
 
               {/* オフライン機能 (Phase 2追加 - ローカル曲以外のみ) */}
-              {!isLocal && (
+              {!isLocal && (isOnline || isDownloaded) && (
                 <div className="px-4 py-3 border-t border-theme-500/10">
                   {isDownloaded ? (
                     <button
@@ -168,10 +200,11 @@ const SongOptionsPopover: React.FC<SongOptionsPopoverProps> = memo(
         <PreviewDownloadModal
           isOpen={isDownloadModalOpen}
           onClose={() => setIsDownloadModalOpen(false)}
-          title={song.title}
+          song={song}
           audioUrl={audioUrl || undefined}
           videoUrl={song.video_path || undefined}
           handleDownloadClick={handleDownloadClick}
+          initialTab={downloadModalTab}
         />
       </>
     );
@@ -182,4 +215,3 @@ const SongOptionsPopover: React.FC<SongOptionsPopoverProps> = memo(
 SongOptionsPopover.displayName = "SongOptionsPopover";
 
 export default SongOptionsPopover;
-

@@ -6,6 +6,11 @@ import type {
   MiniPlayerState,
   SectionItem,
   SongDownloadPayload,
+  VisualizerOpenOutputMode,
+  VisualizerPrepareResult,
+  VisualizerProgressEvent,
+  VisualizerStartRequest,
+  VisualizerStartResult,
 } from "../../types/local";
 import type { PlaylistForSync, SongForSync, SpotlightForSync } from "../../types";
 
@@ -92,6 +97,14 @@ export const CHANNELS = {
   // Transcribe
   GENERATE_LRC: "transcribe:generate-lrc",
 
+  // Visualizer
+  VISUALIZER_PREPARE: "visualizer:prepare",
+  VISUALIZER_START: "visualizer:start",
+  VISUALIZER_CANCEL: "visualizer:cancel",
+  VISUALIZER_OPEN_OUTPUT: "visualizer:open-output",
+  VISUALIZER_SELECT_IMAGE: "visualizer:select-image",
+  VISUALIZER_PROGRESS: "visualizer:progress",
+
   // MiniPlayer
   MINI_PLAYER_OPEN: "mini-player:open",
   MINI_PLAYER_CLOSE: "mini-player:close",
@@ -163,6 +176,11 @@ export const INVOKE_CHANNELS = [
   CHANNELS.DISCORD_SET_ACTIVITY,
   CHANNELS.DISCORD_CLEAR_ACTIVITY,
   CHANNELS.GENERATE_LRC,
+  CHANNELS.VISUALIZER_PREPARE,
+  CHANNELS.VISUALIZER_START,
+  CHANNELS.VISUALIZER_CANCEL,
+  CHANNELS.VISUALIZER_OPEN_OUTPUT,
+  CHANNELS.VISUALIZER_SELECT_IMAGE,
   CHANNELS.MINI_PLAYER_OPEN,
   CHANNELS.MINI_PLAYER_CLOSE,
   CHANNELS.MINI_PLAYER_UPDATE_STATE,
@@ -181,6 +199,7 @@ export const ON_CHANNELS = [
   CHANNELS.MINI_PLAYER_REQUEST_STATE,
   CHANNELS.AUTH_CALLBACK,
   CHANNELS.AUTH_WINDOW_CLOSED,
+  CHANNELS.VISUALIZER_PROGRESS,
 ] as const;
 
 /** send (送信) 許可チャンネル */
@@ -350,6 +369,34 @@ contextBridge.exposeInMainWorld("electron", {
   transcribe: {
     generateLrc: (audioPath: string, lyricsText: string) =>
       ipcRenderer.invoke(CHANNELS.GENERATE_LRC, audioPath, lyricsText),
+  },
+
+  // ビジュアライザー動画
+  visualizer: {
+    prepare: (songId: string): Promise<VisualizerPrepareResult> =>
+      ipcRenderer.invoke(CHANNELS.VISUALIZER_PREPARE, { songId }),
+    start: (request: VisualizerStartRequest): Promise<VisualizerStartResult> =>
+      ipcRenderer.invoke(CHANNELS.VISUALIZER_START, request),
+    cancel: (jobId: string) =>
+      ipcRenderer.invoke(CHANNELS.VISUALIZER_CANCEL, { jobId }),
+    openOutput: (outputPath: string, mode?: VisualizerOpenOutputMode) =>
+      ipcRenderer.invoke(CHANNELS.VISUALIZER_OPEN_OUTPUT, { outputPath, mode }),
+    selectImage: (): Promise<{
+      canceled?: boolean;
+      path?: string;
+      previewUrl?: string;
+      error?: string;
+    }> => ipcRenderer.invoke(CHANNELS.VISUALIZER_SELECT_IMAGE),
+    onProgress: (callback: (event: VisualizerProgressEvent) => void) => {
+      const subscription = (
+        _: Electron.IpcRendererEvent,
+        event: VisualizerProgressEvent,
+      ) => callback(event);
+      ipcRenderer.on(CHANNELS.VISUALIZER_PROGRESS, subscription);
+      return () => {
+        ipcRenderer.removeListener(CHANNELS.VISUALIZER_PROGRESS, subscription);
+      };
+    },
   },
 
   // ミニプレイヤー機能

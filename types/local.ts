@@ -90,6 +90,112 @@ export interface SongDownloadPayload {
   created_at: string;
 }
 
+// ============================================================================
+// Visualizer (ビジュアライザー動画)
+// ============================================================================
+
+/** クロップの UI 状態（画像内の正規化座標） */
+export interface VisualizerCrop {
+  /** クロップ中心の X (0..1) */
+  centerX: number;
+  /** クロップ中心の Y (0..1) */
+  centerY: number;
+  /** ズーム (0.05..1.0)。1.0 = 最大正方形 */
+  scale: number;
+}
+
+/** Python に渡す実際のクロップ値 */
+export interface VisualizerCropValues {
+  cropX: number;
+  cropY: number;
+  cropScale: number;
+}
+
+export interface VisualizerOptions {
+  /** 出力サイズ（UI では 552 固定） */
+  size: number;
+  /** 出力フレームレート（24fps 固定） */
+  fps: 24;
+  /** null = 全編 */
+  durationSec: number | null;
+  crf: number;
+  seed?: number;
+  themeColor?: string;
+  intensity?: number;
+  /** false のとき CPU 固定。未指定は auto */
+  useGpu?: boolean;
+}
+
+export interface VisualizerPrepareRequest {
+  songId: string;
+}
+
+export type VisualizerOpenOutputMode = "folder" | "play";
+
+export interface VisualizerPrepareResult {
+  success: boolean;
+  error?: string;
+  code?: string;
+  /** プレビュー画像の URL（badwave:// または https） */
+  previewUrl?: string;
+  /** 音源を解決できたか */
+  audioAvailable?: boolean;
+  /** 画像が無く、ユーザー選択が必要か */
+  needsImage?: boolean;
+  /** 保存済みクロップ */
+  savedCrop?: VisualizerCrop;
+  /** 保存済み生成オプション */
+  savedOptions?: Partial<VisualizerOptions>;
+  /** 初期クロップ */
+  defaultCrop?: VisualizerCrop;
+  title?: string;
+  author?: string;
+  /** 生成エンジンが利用可能か */
+  available?: boolean;
+}
+
+export interface VisualizerStartRequest {
+  /** レンダラーが生成するジョブID（キャンセル用） */
+  jobId: string;
+  songId: string;
+  /** ユーザーが選択した画像（メインプロセスのダイアログ経由） */
+  imageOverridePath?: string;
+  crop: VisualizerCrop;
+  cropValues: VisualizerCropValues;
+  options: VisualizerOptions;
+}
+
+export interface VisualizerStartResult {
+  success: boolean;
+  outputPath?: string;
+  error?: string;
+  code?: string;
+  seed?: number;
+  elapsedSec?: number;
+}
+
+export interface VisualizerProgressEvent {
+  songId: string;
+  jobId: string;
+  phase: "prepare" | "analyze" | "render" | "encode" | "done" | "error";
+  current?: number;
+  total?: number;
+  percent?: number;
+  message?: string;
+  code?: string;
+}
+
+export interface VisualizerSavedSettings {
+  songs?: Record<
+    string,
+    VisualizerCrop & {
+      options?: Partial<VisualizerOptions>;
+    }
+  >;
+  outputDir?: string;
+  useGpu?: boolean;
+}
+
 /**
  * ミニプレイヤーに渡すカラースキーム（アプリの --theme-* 変数と同じ RGB 文字列）
  */

@@ -15,6 +15,7 @@ import { cache } from "./cache";
 import { auth } from "./auth";
 import { miniPlayer, MiniPlayerSong, MiniPlayerState } from "./miniPlayer";
 import { checkLocalFileExists } from "./files";
+import { visualizer } from "./visualizer";
 
 /**
  * Electronの機能をまとめたオブジェクト
@@ -32,6 +33,7 @@ export const electronAPI = {
   cache,
   auth,
   miniPlayer,
+  visualizer,
   checkLocalFileExists,
 };
 
@@ -51,6 +53,7 @@ export {
   cache,
   auth,
   miniPlayer,
+  visualizer,
   checkLocalFileExists,
 };
 

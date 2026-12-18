@@ -49,6 +49,7 @@
 
 - **歌詞生成 (LRC Generator)**: `python/lrc_generator.py` を IPC 経由で呼び出し、楽曲のボーカルを解析して同期歌詞ファイル (.lrc) を自動生成します。
 - **ボーカル分離**: `python/vocal_separator.py` による Stem 分離機能（実験的機能）。
+- **ビジュアライザー動画生成**: `python/music_visualizer.py` を IPC 経由で呼び出し、カバー画像と楽曲音声から 552×552 のオーディオリアクティブ MP4 動画を生成します（DirectML GPU 加速・CPU フォールバック対応）。
 
 ### 3. デスクトップネイティブ体験
 
@@ -79,7 +80,8 @@ badwave-desktop/
 │   ├── ipc/            # IPC ハンドラー (API実装)
 │   │   ├── offline.ts  # ダウンロード管理
 │   │   ├── discord.ts  # Discord RPC
-│   │   └── transcribe.ts # Python連携
+│   │   ├── transcribe.ts # Python連携
+│   │   └── visualizer.ts # ビジュアライザー動画生成
 │   ├── db/             # ローカルSQLite設定・スキーマ
 │   └── preload/        # Preloadスクリプト (Context Bridge)
 ├── python/             # Python スクリプト (AI/解析)
@@ -145,4 +147,7 @@ const offlineSongs = await window.electron.offline.getSongs();
 
 // 例: 歌詞生成 (Python連携)
 await window.electron.transcribe.generateLrc(audioPath, text);
+
+// 例: ビジュアライザー動画生成の準備
+const prep = await window.electron.visualizer.prepare(songId);
 ```

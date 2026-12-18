@@ -111,6 +111,27 @@ const mockElectron = {
     getCachedUser: jest.fn().mockResolvedValue(null),
     clearCachedUser: jest.fn().mockResolvedValue({ success: true }),
   },
+  visualizer: {
+    prepare: jest.fn().mockResolvedValue({
+      success: true,
+      previewUrl: "https://example.com/cover.jpg",
+      audioAvailable: true,
+      needsImage: false,
+      available: true,
+      defaultCrop: { centerX: 0.5, centerY: 0.5, scale: 1 },
+      title: "Test Song",
+      author: "Test Artist",
+    }),
+    start: jest.fn().mockResolvedValue({
+      success: false,
+      code: "E_TEST",
+      error: "test",
+    }),
+    cancel: jest.fn().mockResolvedValue({ success: true }),
+    openOutput: jest.fn().mockResolvedValue({ success: true }) as jest.Mock,
+    selectImage: jest.fn().mockResolvedValue({ canceled: true }),
+    onProgress: jest.fn().mockReturnValue(() => {}),
+  },
 };
 
 // @supabase/ssr のグローバルモック

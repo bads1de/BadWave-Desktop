@@ -289,7 +289,11 @@ async function main() {
 
   // 7. Python スクリプトをコピー
   console.log("\n[Step 6] Python スクリプトをコピー中...");
-  const scripts = ["lrc_generator.py", "vocal_separator.py"];
+  const scripts = [
+    "lrc_generator.py",
+    "vocal_separator.py",
+    "music_visualizer.py",
+  ];
   for (const script of scripts) {
     const src = path.join(PYTHON_DIR, script);
     const dest = path.join(PYTHON_DIST_DIR, script);

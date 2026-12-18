@@ -213,6 +213,66 @@ export const transcribeInputSchema = z
     }),
   );
 
+// ============================================================================
+// Visualizer
+// ============================================================================
+
+/** UI 側のクロップ状態（画像内の正規化座標） */
+export const visualizerCropSchema = z.object({
+  centerX: z.number().min(0).max(1),
+  centerY: z.number().min(0).max(1),
+  scale: z.number().min(0.05).max(1),
+});
+
+/** Python に渡すクロップ値 */
+export const visualizerCropValuesSchema = z.object({
+  cropX: z.number().min(0).max(1),
+  cropY: z.number().min(0).max(1),
+  cropScale: z.number().min(0.05).max(1),
+});
+
+export const visualizerOptionsSchema = z.object({
+  size: z.literal(552),
+  fps: z.literal(24),
+  durationSec: z.union([z.number().min(1).max(1800), z.null()]),
+  crf: z.number().int().min(10).max(35),
+  seed: z.number().int().min(0).max(2_147_483_647).optional(),
+  themeColor: z
+    .string()
+    .regex(/^#[0-9A-Fa-f]{6}$/, "Theme color must be #RRGGBB")
+    .optional(),
+  intensity: z.number().min(0.5).max(1.5).optional(),
+  useGpu: z.boolean().optional(),
+});
+
+export const visualizerPrepareSchema = z.object({
+  songId: songIdSchema,
+});
+
+const visualizerJobIdSchema = z
+  .string()
+  .min(1)
+  .max(64)
+  .regex(/^[A-Za-z0-9_-]+$/, "Invalid job id");
+
+export const visualizerStartSchema = z.object({
+  jobId: visualizerJobIdSchema,
+  songId: songIdSchema,
+  imageOverridePath: filePathSchema.optional(),
+  crop: visualizerCropSchema,
+  cropValues: visualizerCropValuesSchema,
+  options: visualizerOptionsSchema,
+});
+
+export const visualizerCancelSchema = z.object({
+  jobId: visualizerJobIdSchema,
+});
+
+export const visualizerOpenOutputSchema = z.object({
+  outputPath: filePathSchema,
+  mode: z.enum(["folder", "play"]).optional(),
+});
+
 /**
  * 同期系ID: Supabase は数値IDを返すことがあるため string / number 両方を受け付ける
  */

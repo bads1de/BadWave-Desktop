@@ -67,7 +67,14 @@ export const ELECTRON_STORE_KEYS = {
   QUERY_CACHE: "BADWAVE_QUERY_CACHE",
   MUSIC_LIBRARY: "music_library",
   MUSIC_LIBRARY_LAST_SCAN: "music_library_last_scan",
+  VISUALIZER_SETTINGS: "visualizer_settings",
 } as const;
+
+/** ビジュアライザー動画の出力サイズ（正方形・固定） */
+export const VISUALIZER_OUTPUT_SIZE = 552;
+
+/** ビジュアライザー動画の出力フレームレート（固定） */
+export const VISUALIZER_OUTPUT_FPS = 24;
 
 /**
  * レンダラーから `get-store-value` / `set-store-value` IPC 経由でアクセスを許可するキー。

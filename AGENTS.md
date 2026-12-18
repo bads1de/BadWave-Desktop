@@ -45,7 +45,7 @@ electron/
 ├── preload/index.ts      # contextBridge で window.electron を公開
 ├── ipc/                  # IPC ハンドラー（auth/ dialog/ discord/ download/ library/
 │                         #   mini-player/ mutations/ offline/ queries/ settings/ sync/
-│                         #   transcribe/ window）
+│                         #   transcribe/ visualizer/ window）
 ├── db/                   # client.ts（better-sqlite3 + Drizzle, WAL）/ schema.ts / migrate.ts
 ├── lib/                  # protocol / oauth-server / window-manager / server（本番は
 │                         #   .next/standalone を起動）/ tray / thumbbar / ipc-validate ほか
@@ -59,7 +59,7 @@ electron/
 ### その他
 
 - ローカル DB: `electron/db/client.ts`（better-sqlite3 + Drizzle、`userData/badwave_offline.db`、WAL）。マイグレーションは `drizzle/` を起動時に自動適用（`electron/db/migrate.ts`）。スキーマ変更時は `npx drizzle-kit generate` で SQL を生成
-- `python/` — 同梱スクリプト（`lrc_generator.py` 歌詞生成、`vocal_separator.py` ボーカル分離）。`python-dist/` は `npm run build:python` で生成
+- `python/` — 同梱スクリプト（`lrc_generator.py` 歌詞生成、`vocal_separator.py` ボーカル分離、`music_visualizer.py` ビジュアライザー動画生成）。`python-dist/` は `npm run build:python` で生成
 
 ## 設計思想
 

@@ -1,7 +1,19 @@
 /// <reference types="electron" />
 
 import type { SongForSync, PlaylistForSync, SpotlightForSync, Playlist } from "../types";
-import type { OfflineSong, SongDownloadPayload, SectionItem, MiniPlayerState, CachedUser, DiscordActivity } from "../types/local";
+import type {
+  OfflineSong,
+  SongDownloadPayload,
+  SectionItem,
+  MiniPlayerState,
+  CachedUser,
+  DiscordActivity,
+  VisualizerOpenOutputMode,
+  VisualizerPrepareResult,
+  VisualizerProgressEvent,
+  VisualizerStartRequest,
+  VisualizerStartResult,
+} from "../types/local";
 
 // Electronのウィンドウオブジェクトに公開されるAPIの型定義
 export interface ElectronAPI {
@@ -190,6 +202,26 @@ export interface ElectronAPI {
   transcribe: {
     // LRCファイルを生成
     generateLrc: (audioPath: string, lyricsText: string) => Promise<{ success: boolean; lrc?: string; error?: string }>;
+  };
+
+  // ビジュアライザー動画
+  visualizer: {
+    prepare: (songId: string) => Promise<VisualizerPrepareResult>;
+    start: (request: VisualizerStartRequest) => Promise<VisualizerStartResult>;
+    cancel: (jobId: string) => Promise<{ success: boolean; error?: string }>;
+    openOutput: (
+      outputPath: string,
+      mode?: VisualizerOpenOutputMode,
+    ) => Promise<{ success: boolean; error?: string }>;
+    selectImage: () => Promise<{
+      canceled?: boolean;
+      path?: string;
+      previewUrl?: string;
+      error?: string;
+    }>;
+    onProgress: (
+      callback: (event: VisualizerProgressEvent) => void,
+    ) => () => void;
   };
 }
 

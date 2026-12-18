@@ -28,6 +28,10 @@ import {
   setupTranscriptionHandlers,
   cleanupTranscriptionProcesses,
 } from "./ipc/transcribe";
+import {
+  setupVisualizerHandlers,
+  cleanupVisualizerProcesses,
+} from "./ipc/visualizer";
 import { setupMiniPlayerHandlers } from "./ipc/mini-player";
 import { setupDevShortcuts } from "./shortcuts";
 import { setupThumbBarHandlers } from "./lib/thumbbar";
@@ -75,6 +79,9 @@ function setupIPC() {
 
   // ミニプレイヤーハンドラーのセットアップ
   setupMiniPlayerHandlers();
+
+  // ビジュアライザー動画ハンドラーのセットアップ
+  setupVisualizerHandlers();
 
   // サムネイルツールバー（タスクバー再生コントロール）ハンドラーのセットアップ
   setupThumbBarHandlers();
@@ -180,4 +187,5 @@ app.on("will-quit", () => {
   globalShortcut.unregisterAll();
   stopOAuthServer();
   cleanupTranscriptionProcesses();
+  cleanupVisualizerProcesses();
 });
