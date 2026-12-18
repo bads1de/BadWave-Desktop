@@ -28,6 +28,9 @@ import useGetSongById from "@/hooks/data/useGetSongById";
 import { useUser } from "@/hooks/auth/useUser";
 import useGetSongsByGenres from "@/hooks/data/useGetSongGenres";
 import EditModal from "@/components/modals/EditModal";
+import PreviewDownloadModal from "@/components/modals/DownloadPreviewModal";
+import useDownload from "@/hooks/data/useDownload";
+import { useNetworkStatus } from "@/hooks/utils/useNetworkStatus";
 import { downloadFile } from "@/libs/utils";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -54,7 +57,7 @@ const SongPage = (props: SongPageProps) => {
   const { song } = useGetSongById(songId);
   const { user } = useUser();
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
-  const [isLoading, setIsLoading] = useState(false);
+  const [isDownloadModalOpen, setIsDownloadModalOpen] = useState(false);
   const [activeTab, setActiveTab] = useState<"lyrics" | "similar">("lyrics");
   const [duration, setDuration] = useState<string>("");
   const [primaryColor, setPrimaryColor] = useState(getRandomColor());
@@ -79,11 +82,14 @@ const SongPage = (props: SongPageProps) => {
     isDownloaded: isCached,
   } = useDownloadSong(song ?? null);
 
+  const { isOnline } = useNetworkStatus();
+  const { fileUrl: audioUrl } = useDownload(song?.song_path || "");
   const isElectron = electronAPI.isElectron();
 
   useEffect(() => {
     setPrimaryColor(getRandomColor());
     setSecondaryColor(getRandomColor());
+    setIsDownloadModalOpen(false);
   }, [songId]);
 
   const handlePlayClick = useCallback(async () => {
@@ -145,15 +151,25 @@ const SongPage = (props: SongPageProps) => {
     };
   }, [song?.song_path]);
 
-  const handleDownloadClick = useCallback(async () => {
-    setIsLoading(true);
+  const handleDownloadClick = useCallback(
+    async (type: "audio" | "video") => {
+      const resolvedAudioUrl = audioUrl || song?.song_path;
+      if (type === "audio" && resolvedAudioUrl) {
+        await downloadFile(
+          resolvedAudioUrl,
+          `${song?.title || "Untitled"}.mp3`,
+        );
+      }
 
-    if (song?.song_path) {
-      await downloadFile(song.song_path, `${song.title || "Untitled"}.mp3`);
-    }
-
-    setIsLoading(false);
-  }, [song?.song_path, song?.title]);
+      if (type === "video" && song?.video_path) {
+        await downloadFile(
+          song.video_path,
+          `${song.title || "Untitled"}.mp4`,
+        );
+      }
+    },
+    [audioUrl, song?.song_path, song?.title, song?.video_path],
+  );
 
   const copyLyricsToClipboard = useCallback(() => {
     try {
@@ -312,13 +328,12 @@ const SongPage = (props: SongPageProps) => {
                     </Button>
                     
                     <Button
-                      onClick={handleDownloadClick}
-                      disabled={isLoading}
+                      onClick={() => setIsDownloadModalOpen(true)}
                       variant="outline"
                       className="border-theme-500/40 text-theme-500 hover:bg-theme-500/5 hover:border-theme-500 text-[11px] font-black uppercase rounded-none px-6 h-10 tracking-[0.2em] transition-all flex items-center gap-3"
                     >
                       <Download size={16} />
-                      <span>{isLoading ? "DOWNLOADING..." : "GET_ARCHIVE"}</span>
+                      <span>EXTRACT_ASSET</span>
                     </Button>
 
                     {/* オフラインキャッシュボタン */}
@@ -497,6 +512,15 @@ const SongPage = (props: SongPageProps) => {
           song={song}
           isOpen={isEditModalOpen}
           onClose={() => setIsEditModalOpen(false)}
+        />
+        <PreviewDownloadModal
+          isOpen={isDownloadModalOpen}
+          onClose={() => setIsDownloadModalOpen(false)}
+          song={song}
+          audioUrl={audioUrl || song.song_path || undefined}
+          videoUrl={song.video_path || undefined}
+          handleDownloadClick={handleDownloadClick}
+          initialTab={isOnline ? "audio" : "visualizer"}
         />
       </div>
     </div>

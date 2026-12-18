@@ -12,7 +12,7 @@ import DeletePlaylistSongsBtn from "@/components/playlist/DeletePlaylistSongsBtn
 import { useState, memo, useCallback } from "react";
 import PreviewDownloadModal from "@/components/modals/DownloadPreviewModal";
 import useDownload from "@/hooks/data/useDownload";
-import { Download, Sparkles } from "lucide-react";
+import { Download } from "lucide-react";
 import { downloadFile } from "@/libs/utils";
 import { useUser } from "@/hooks/auth/useUser";
 import useDownloadSong from "@/hooks/utils/useDownloadSong";
@@ -32,9 +32,6 @@ const SongOptionsPopover: React.FC<SongOptionsPopoverProps> = memo(
     const { user } = useUser();
     const { isOnline } = useNetworkStatus();
     const [isDownloadModalOpen, setIsDownloadModalOpen] = useState(false);
-    const [downloadModalTab, setDownloadModalTab] = useState<
-      "audio" | "video" | "visualizer"
-    >("audio");
     const { fileUrl: audioUrl } = useDownload(song.song_path);
     const [, setIsLoading] = useState(false);
 
@@ -74,9 +71,8 @@ const SongOptionsPopover: React.FC<SongOptionsPopoverProps> = memo(
       return null;
     }
 
-    // オンライン時のみダウンロード以外のオプションを表示
+    // オンライン時のみいいね・プレイリスト削除などの追加オプションを表示
     const hasOnlineTopOptions = isOnline;
-    const hasOtherOptions = isOnline && Boolean(user || isPlaylistCreator);
 
     return (
       <>
@@ -120,26 +116,6 @@ const SongOptionsPopover: React.FC<SongOptionsPopoverProps> = memo(
                       </DisabledOverlay>
                     </div>
                   )}
-
-                  <div
-                    className={`px-4 py-3 ${
-                      hasOtherOptions ? "border-t border-theme-500/10" : ""
-                    }`}
-                  >
-                    <button
-                      className="w-full flex items-center text-theme-500/60 hover:text-white transition-all duration-300 group"
-                      onClick={() => {
-                        setDownloadModalTab("audio");
-                        setIsDownloadModalOpen(true);
-                      }}
-                    >
-                      <Download
-                        size={16}
-                        className="mr-3 group-hover:text-theme-500"
-                      />
-                      {"// EXTRACT_ASSET"}
-                    </button>
-                  </div>
                 </>
               )}
 
@@ -150,16 +126,13 @@ const SongOptionsPopover: React.FC<SongOptionsPopoverProps> = memo(
               >
                 <button
                   className="w-full flex items-center text-theme-500/60 hover:text-white transition-all duration-300 group"
-                  onClick={() => {
-                    setDownloadModalTab("visualizer");
-                    setIsDownloadModalOpen(true);
-                  }}
+                  onClick={() => setIsDownloadModalOpen(true)}
                 >
-                  <Sparkles
+                  <Download
                     size={16}
                     className="mr-3 group-hover:text-theme-500"
                   />
-                  {"// RENDER_VISUALIZER"}
+                  {"// EXTRACT_ASSET"}
                 </button>
               </div>
 
@@ -204,7 +177,7 @@ const SongOptionsPopover: React.FC<SongOptionsPopoverProps> = memo(
           audioUrl={audioUrl || undefined}
           videoUrl={song.video_path || undefined}
           handleDownloadClick={handleDownloadClick}
-          initialTab={downloadModalTab}
+          initialTab={isOnline ? "audio" : "visualizer"}
         />
       </>
     );

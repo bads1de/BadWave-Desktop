@@ -34,6 +34,23 @@ jest.mock("@/components/playlist/DeletePlaylistSongsBtn", () => ({
   default: () => <div data-testid="delete-playlist-song">Delete</div>,
 }));
 
+jest.mock("@/components/modals/DownloadPreviewModal", () => ({
+  __esModule: true,
+  default: ({
+    isOpen,
+    initialTab,
+  }: {
+    isOpen: boolean;
+    initialTab?: string;
+  }) => (
+    <div
+      data-testid="download-preview-modal"
+      data-open={String(isOpen)}
+      data-initial-tab={initialTab ?? ""}
+    />
+  ),
+}));
+
 jest.mock("@/libs/songUtils", () => ({
   ...jest.requireActual("@/libs/songUtils"),
   isLocalSong: (song: unknown) => mockIsLocalSong(song),
@@ -70,13 +87,18 @@ describe("SongOptionsPopover", () => {
     expect(screen.getByLabelText("More Options")).toBeInTheDocument();
   });
 
-  it("shows extract and render visualizer options when online", () => {
+  it("shows extract asset and save offline without render visualizer when online", () => {
     render(<SongOptionsPopover song={mockSong as any} />);
     fireEvent.click(screen.getByLabelText("More Options"));
 
     expect(screen.getByText("// EXTRACT_ASSET")).toBeInTheDocument();
-    expect(screen.getByText("// RENDER_VISUALIZER")).toBeInTheDocument();
     expect(screen.getByText("// SAVE_OFFLINE")).toBeInTheDocument();
+    expect(screen.queryByText("// RENDER_VISUALIZER")).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByText("// EXTRACT_ASSET"));
+    const modal = screen.getByTestId("download-preview-modal");
+    expect(modal).toHaveAttribute("data-open", "true");
+    expect(modal).toHaveAttribute("data-initial-tab", "audio");
   });
 
   it("returns null when offline and song is neither downloaded nor local", () => {
@@ -90,7 +112,7 @@ describe("SongOptionsPopover", () => {
     expect(screen.queryByLabelText("More Options")).not.toBeInTheDocument();
   });
 
-  it("shows only visualizer and purge cache when offline for a downloaded song", () => {
+  it("shows extract asset and purge cache when offline for a downloaded song", () => {
     mockUseNetworkStatus.mockReturnValue({
       isOnline: false,
       wasOffline: true,
@@ -106,13 +128,18 @@ describe("SongOptionsPopover", () => {
     render(<SongOptionsPopover song={mockSong as any} />);
     fireEvent.click(screen.getByLabelText("More Options"));
 
-    expect(screen.getByText("// RENDER_VISUALIZER")).toBeInTheDocument();
+    expect(screen.getByText("// EXTRACT_ASSET")).toBeInTheDocument();
     expect(screen.getByText("// PURGE_CACHE")).toBeInTheDocument();
-    expect(screen.queryByText("// EXTRACT_ASSET")).not.toBeInTheDocument();
+    expect(screen.queryByText("// RENDER_VISUALIZER")).not.toBeInTheDocument();
     expect(screen.queryByText("// SAVE_OFFLINE")).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByText("// EXTRACT_ASSET"));
+    const modal = screen.getByTestId("download-preview-modal");
+    expect(modal).toHaveAttribute("data-open", "true");
+    expect(modal).toHaveAttribute("data-initial-tab", "visualizer");
   });
 
-  it("shows only visualizer when offline for a local song", () => {
+  it("shows only extract asset when offline for a local song", () => {
     mockUseNetworkStatus.mockReturnValue({
       isOnline: false,
       wasOffline: true,
@@ -123,8 +150,13 @@ describe("SongOptionsPopover", () => {
     render(<SongOptionsPopover song={mockSong as any} />);
     fireEvent.click(screen.getByLabelText("More Options"));
 
-    expect(screen.getByText("// RENDER_VISUALIZER")).toBeInTheDocument();
-    expect(screen.queryByText("// EXTRACT_ASSET")).not.toBeInTheDocument();
+    expect(screen.getByText("// EXTRACT_ASSET")).toBeInTheDocument();
+    expect(screen.queryByText("// RENDER_VISUALIZER")).not.toBeInTheDocument();
     expect(screen.queryByText("// PURGE_CACHE")).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByText("// EXTRACT_ASSET"));
+    const modal = screen.getByTestId("download-preview-modal");
+    expect(modal).toHaveAttribute("data-open", "true");
+    expect(modal).toHaveAttribute("data-initial-tab", "visualizer");
   });
 });
