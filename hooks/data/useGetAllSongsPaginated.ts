@@ -6,7 +6,6 @@ import { CACHED_QUERIES, TABLES } from "@/constants";
 import { createClient } from "@/libs/supabase/client";
 import { electronAPI } from "@/libs/electron";
 import { useSectionQuery } from "@/libs/query/useSectionQuery";
-import { getErrorMessage } from "@/libs/utils/error";
 import { normalizeIds } from "@/libs/utils/normalizeIds";
 
 /**

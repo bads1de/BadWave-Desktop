@@ -23,6 +23,7 @@ import { getErrorMessage } from "@/libs/utils/error";
 export const useSyncLikedSongs = (options?: { autoSync?: boolean }) => {
   const { autoSync = true } = options ?? {};
   const { user } = useUser();
+  const userId = user?.id;
   const queryClient = useQueryClient();
 
   const syncFn = useCallback(async () => {
@@ -30,7 +31,7 @@ export const useSyncLikedSongs = (options?: { autoSync?: boolean }) => {
     const { data, error } = await supabase
       .from(TABLES.LIKED_SONGS_REGULAR)
       .select("*, songs(*)")
-      .eq("user_id", user!.id)
+      .eq("user_id", userId!)
       .order("created_at", { ascending: false });
 
     if (error) throw new Error(getErrorMessage(error));
@@ -39,7 +40,7 @@ export const useSyncLikedSongs = (options?: { autoSync?: boolean }) => {
 
     const songs = extractSongsFromJoin(data);
 
-    assertSyncResult(await electronAPI.cache.syncLikedSongs({ userId: user!.id, songs }));
+    assertSyncResult(await electronAPI.cache.syncLikedSongs({ userId: userId!, songs }));
 
     // キャッシュを無効化してUIを更新
     await queryClient.invalidateQueries({
@@ -47,10 +48,10 @@ export const useSyncLikedSongs = (options?: { autoSync?: boolean }) => {
     });
 
     return { success: true as const, count: songs.length };
-  }, [user?.id, queryClient]);
+  }, [userId, queryClient]);
 
   return useSyncBase(syncFn, {
     autoSync,
-    canSync: () => !!user?.id,
+    canSync: () => !!userId,
   });
 };

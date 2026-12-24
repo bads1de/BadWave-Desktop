@@ -1,4 +1,4 @@
-import { useEffect, useState, useRef } from "react";
+import { useEffect, useState } from "react";
 import { AudioEngine } from "@/libs/audio/AudioEngine";
 
 /**
@@ -9,7 +9,6 @@ const useMainAnalyser = () => {
   const engine = AudioEngine.getInstance();
   const [analyser, setAnalyser] = useState<AnalyserNode | null>(null);
   const [isPlaying, setIsPlaying] = useState(false);
-  const rafRef = useRef<number>();
 
   useEffect(() => {
     // AudioEngine が未初期化なら初期化
@@ -37,7 +36,6 @@ const useMainAnalyser = () => {
       audio.removeEventListener("play", handlePlay);
       audio.removeEventListener("pause", handlePause);
       audio.removeEventListener("ended", handleEnded);
-      if (rafRef.current) cancelAnimationFrame(rafRef.current);
     };
   }, [engine]);
 

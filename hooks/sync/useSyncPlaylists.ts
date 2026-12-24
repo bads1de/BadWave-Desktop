@@ -23,6 +23,7 @@ import { getErrorMessage } from "@/libs/utils/error";
 export const useSyncPlaylists = (options?: { autoSync?: boolean }) => {
   const { autoSync = true } = options ?? {};
   const { user } = useUser();
+  const userId = user?.id;
   const queryClient = useQueryClient();
 
   const syncFn = useCallback(async () => {
@@ -30,7 +31,7 @@ export const useSyncPlaylists = (options?: { autoSync?: boolean }) => {
     const { data, error } = await supabase
       .from(TABLES.PLAYLISTS)
       .select("*")
-      .eq("user_id", user!.id)
+      .eq("user_id", userId!)
       .order("created_at", { ascending: false });
 
     if (error) throw new Error(getErrorMessage(error));
@@ -45,10 +46,10 @@ export const useSyncPlaylists = (options?: { autoSync?: boolean }) => {
     });
 
     return { success: true as const, count: data.length };
-  }, [user?.id, queryClient]);
+  }, [userId, queryClient]);
 
   return useSyncBase(syncFn, {
     autoSync,
-    canSync: () => !!user?.id,
+    canSync: () => !!userId,
   });
 };

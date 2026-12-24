@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import { Song } from "@/types";
 
 interface UseDiscordRpcProps {
@@ -14,6 +14,10 @@ export const useDiscordRpc = ({
   duration,
   currentTime,
 }: UseDiscordRpcProps) => {
+  // 頻繁な更新を避けるため duration / currentTime は ref 経由で最新値を参照する
+  const playbackTimeRef = useRef({ duration, currentTime });
+  playbackTimeRef.current = { duration, currentTime };
+
   useEffect(() => {
     const updateActivity = async () => {
       // Electron環境でない、またはDiscord APIがない場合はスキップ
@@ -27,9 +31,11 @@ export const useDiscordRpc = ({
 
       // 再生中なら終了予想時刻を計算
       // 現在時刻 + (残り時間 * 1000)
+      const { duration: currentDuration, currentTime: latestTime } =
+        playbackTimeRef.current;
       let endTimestamp: number | undefined = undefined;
-      if (isPlaying && duration && currentTime !== undefined) {
-        const remainingTime = duration - currentTime;
+      if (isPlaying && currentDuration && latestTime !== undefined) {
+        const remainingTime = currentDuration - latestTime;
 
         if (remainingTime > 0) {
           endTimestamp = Date.now() + remainingTime * 1000;

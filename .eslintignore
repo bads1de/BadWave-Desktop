@@ -1,0 +1,10 @@
+.next/
+dist/
+out/
+build/
+coverage/
+node_modules/
+public/
+python/
+python-dist/
+electron/**/*.js
