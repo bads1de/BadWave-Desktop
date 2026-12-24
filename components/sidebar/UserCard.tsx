@@ -18,7 +18,7 @@ interface UserCardProps {
 const UserCard: React.FC<UserCardProps> = ({ userDetails, isCollapsed }) => {
   const router = useRouter();
   const { logout: handleLogout } = useLogout();
-  const authModal = useAuthModal();
+  const openAuthModal = useAuthModal((state) => state.onOpen);
   const [, setIsHovered] = useState(false);
 
   if (!userDetails) {
@@ -26,7 +26,7 @@ const UserCard: React.FC<UserCardProps> = ({ userDetails, isCollapsed }) => {
       return (
         <div className="px-2">
           <button
-            onClick={authModal.onOpen}
+            onClick={openAuthModal}
             className="w-full aspect-square rounded-none bg-[#0a0a0f] border border-theme-500/30 hover:border-theme-500 hover:shadow-[0_0_15px_rgba(var(--theme-500),0.4)] transition-all duration-500 relative group overflow-hidden cyber-glitch"
           >
             <div className="absolute inset-0 bg-theme-500/10 opacity-0 group-hover:opacity-100 transition-all duration-500" />
@@ -44,7 +44,7 @@ const UserCard: React.FC<UserCardProps> = ({ userDetails, isCollapsed }) => {
     return (
       <Card className="overflow-hidden rounded-none bg-[#0a0a0f]/80 backdrop-blur-xl border border-theme-500/20 hover:border-theme-500/50 transition-all duration-500 shadow-[inset_0_0_15px_rgba(var(--theme-500),0.05)] group/card cyber-glitch mx-2">
         <button
-          onClick={authModal.onOpen}
+          onClick={openAuthModal}
           className="w-full p-4 relative hover:bg-theme-500/10 transition-all duration-300"
         >
           <div className="flex items-center gap-4">

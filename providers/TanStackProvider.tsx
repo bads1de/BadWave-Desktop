@@ -1,11 +1,29 @@
 "use client";
 
 import { useState, useEffect } from "react";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { ReactQueryDevtools } from "@tanstack/react-query-devtools";
+import {
+  QueryClient,
+  QueryClientProvider,
+  defaultShouldDehydrateQuery,
+} from "@tanstack/react-query";
 import { PersistQueryClientProvider } from "@tanstack/react-query-persist-client";
 import { createAsyncStoragePersister } from "@tanstack/query-async-storage-persister";
 import { CACHE_CONFIG } from "@/constants";
+
+// SQLite に永続化済みのデータや大容量・一時キャッシュは electron-store へ二重永続化しない
+const NON_PERSISTED_QUERY_KEYS = new Set<string>([
+  "songs",
+  "likedSongs",
+  "playlists",
+  "localFiles",
+  "savedLibraryInfo",
+  "songUrl",
+  "downloadFile",
+  "media",
+  "songById",
+  "playlistSongStatus",
+  "likeStatus",
+]);
 import { electronAPI } from "@/libs/electron/index";
 import {
   setupOnlineManager,
@@ -84,7 +102,6 @@ const TanStackProvider = ({ children }: Props) => {
     return (
       <QueryClientProvider client={queryClient}>
         {children}
-        <ReactQueryDevtools initialIsOpen={false} />
       </QueryClientProvider>
     );
   }
@@ -92,7 +109,16 @@ const TanStackProvider = ({ children }: Props) => {
   return (
     <PersistQueryClientProvider
       client={queryClient}
-      persistOptions={{ persister }}
+      persistOptions={{
+        persister,
+        dehydrateOptions: {
+          shouldDehydrateQuery: (query) => {
+            if (!defaultShouldDehydrateQuery(query)) return false;
+            const rootKey = String(query.queryKey[0] ?? "");
+            return !NON_PERSISTED_QUERY_KEYS.has(rootKey);
+          },
+        },
+      }}
     >
       {children}
     </PersistQueryClientProvider>

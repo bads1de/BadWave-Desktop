@@ -58,7 +58,9 @@ describe("OfflinePage", () => {
     (useRouter as unknown as jest.Mock).mockReturnValue({
       push: mockRouterPush,
     });
-    (usePlayer as unknown as jest.Mock).mockReturnValue(mockPlayer);
+    (usePlayer as unknown as jest.Mock).mockImplementation((selector) =>
+      selector ? selector(mockPlayer) : mockPlayer,
+    );
   });
 
   it("オンラインの場合はホームにリダイレクトする", () => {

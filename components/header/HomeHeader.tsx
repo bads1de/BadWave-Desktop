@@ -17,7 +17,7 @@ interface HeaderProps {
 
 const HomeHeader: React.FC<HeaderProps> = memo(({ className }) => {
   const router = useRouter();
-  const authModal = useAuthModal();
+  const openAuthModal = useAuthModal((state) => state.onOpen);
   const { user, userDetails } = useUser();
   const [scrolled, setScrolled] = useState(false);
 
@@ -102,7 +102,7 @@ const HomeHeader: React.FC<HeaderProps> = memo(({ className }) => {
               <>
                 <div>
                   <Button
-                    onClick={authModal.onOpen}
+                    onClick={openAuthModal}
                     className="bg-transparent text-neutral-300 font-medium hover:text-white"
                     size="sm"
                   >
@@ -111,7 +111,7 @@ const HomeHeader: React.FC<HeaderProps> = memo(({ className }) => {
                 </div>
                 <div>
                   <Button
-                    onClick={authModal.onOpen}
+                    onClick={openAuthModal}
                     className="px-6 bg-gradient-to-r from-theme-600 to-theme-800 hover:from-theme-500 hover:to-theme-700 transition-all duration-300"
                     size="sm"
                   >

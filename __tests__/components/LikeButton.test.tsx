@@ -24,7 +24,10 @@ describe("LikeButton", () => {
     (useUser as unknown as jest.Mock).mockReturnValue({ user: { id: userId } });
     (useLikeStatus as unknown as jest.Mock).mockReturnValue({ isLiked: false });
     (useLikeMutation as unknown as jest.Mock).mockReturnValue({ mutate: jest.fn(), isPending: false });
-    (useAuthModal as unknown as jest.Mock).mockReturnValue({ onOpen: jest.fn() });
+    const defaultAuthModal = { onOpen: jest.fn() };
+    (useAuthModal as unknown as jest.Mock).mockImplementation((selector) =>
+      selector ? selector(defaultAuthModal) : defaultAuthModal,
+    );
   });
 
   it("should render heart icon", () => {
@@ -45,7 +48,10 @@ describe("LikeButton", () => {
   it("should open auth modal when clicked and not logged in", () => {
     (useUser as unknown as jest.Mock).mockReturnValue({ user: null });
     const mockOnOpen = jest.fn();
-    (useAuthModal as unknown as jest.Mock).mockReturnValue({ onOpen: mockOnOpen });
+    const authModal = { onOpen: mockOnOpen };
+    (useAuthModal as unknown as jest.Mock).mockImplementation((selector) =>
+      selector ? selector(authModal) : authModal,
+    );
 
     render(<LikeButton songId={songId} songType="regular" />);
     fireEvent.click(screen.getByRole("button"));

@@ -11,15 +11,15 @@ interface LatestBoardProps {
 }
 
 const LatestBoard: React.FC<LatestBoardProps> = ({ songs }) => {
-  const player = usePlayer();
+  const setId = usePlayer((state) => state.setId);
   const onPlay = useOnPlay(songs);
 
   const handlePlay = useCallback(
     (id: string) => {
       onPlay(id);
-      player.setId(id);
+      setId(id);
     },
-    [onPlay, player],
+    [onPlay, setId],
   );
 
   return <SongScrollBoard songs={songs} onPlaySong={handlePlay} />;

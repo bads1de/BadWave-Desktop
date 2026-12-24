@@ -39,7 +39,9 @@ describe("HomeHeader", () => {
   beforeEach(() => {
     jest.clearAllMocks();
     (useRouter as unknown as jest.Mock).mockReturnValue(mockRouter);
-    (useAuthModal as unknown as jest.Mock).mockReturnValue(mockAuthModal);
+    (useAuthModal as unknown as jest.Mock).mockImplementation((selector) =>
+      selector ? selector(mockAuthModal) : mockAuthModal,
+    );
     (useUser as unknown as jest.Mock).mockReturnValue({
       user: null,
       userDetails: null,

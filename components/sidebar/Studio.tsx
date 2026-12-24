@@ -21,11 +21,13 @@ interface StudioProps {
 
 const Studio: React.FC<StudioProps> = ({ isCollapsed }) => {
   const { user } = useUser();
-  const authModal = useAuthModal();
-  const uploadModal = useUploadModal();
-  const playlistModal = usePlaylistModal();
-  const spotlightUploadModal = useSpotLightUploadModal();
-  const pulseUploadModal = usePulseUploadModal();
+  const openAuthModal = useAuthModal((state) => state.onOpen);
+  const openUploadModal = useUploadModal((state) => state.onOpen);
+  const openPlaylistModal = usePlaylistModal((state) => state.onOpen);
+  const openSpotlightUploadModal = useSpotLightUploadModal(
+    (state) => state.onOpen,
+  );
+  const openPulseUploadModal = usePulseUploadModal((state) => state.onOpen);
   const [isAdmin, setIsAdmin] = useState(false);
 
   useEffect(() => {
@@ -42,7 +44,7 @@ const Studio: React.FC<StudioProps> = ({ isCollapsed }) => {
 
   const openModal = (value: "music" | "playlist" | "spotlight" | "pulse") => {
     if (!user) {
-      return authModal.onOpen();
+      return openAuthModal();
     }
 
     switch (value) {
@@ -50,19 +52,19 @@ const Studio: React.FC<StudioProps> = ({ isCollapsed }) => {
         if (!isAdmin) {
           return toast.error(ERROR_MESSAGES.ADMIN_REQUIRED);
         }
-        return uploadModal.onOpen();
+        return openUploadModal();
       case "playlist":
-        return playlistModal.onOpen();
+        return openPlaylistModal();
       case "spotlight":
         if (!isAdmin) {
           return toast.error(ERROR_MESSAGES.ADMIN_REQUIRED);
         }
-        return spotlightUploadModal.onOpen();
+        return openSpotlightUploadModal();
       case "pulse":
         if (!isAdmin) {
           return toast.error(ERROR_MESSAGES.ADMIN_REQUIRED);
         }
-        return pulseUploadModal.onOpen();
+        return openPulseUploadModal();
     }
   };
 

@@ -159,14 +159,14 @@ const Search = (props: SearchProps) => {
     useGetPlaylistsByTitle(title);
 
   const onPlay = useOnPlay(songs);
-  const player = usePlayer();
+  const setId = usePlayer((state) => state.setId);
 
   const handlePlay = useCallback(
     (id: string) => {
       onPlay(id);
-      player.setId(id);
+      setId(id);
     },
-    [onPlay, player],
+    [onPlay, setId],
   );
 
   return (

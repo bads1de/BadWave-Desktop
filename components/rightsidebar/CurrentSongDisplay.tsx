@@ -1,9 +1,10 @@
-import React, { useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { Play, Heart } from "lucide-react";
 import { Song } from "@/types";
 import { splitTags } from "@/libs/utils";
+import { AudioEngine } from "@/libs/audio/AudioEngine";
 import ScrollingText from "../common/ScrollingText";
 import DownloadIndicator from "../common/DownloadIndicator";
 import CyberArtFallback from "../common/CyberArtFallback";
@@ -20,6 +21,7 @@ const MAX_VISIBLE_TAGS = 3;
 const CurrentSongDisplay: React.FC<CurrentSongDisplayProps> = React.memo(
   ({ song, videoPath, imagePath }) => {
     const [showAllGenres, setShowAllGenres] = useState(false);
+    const videoRef = useRef<HTMLVideoElement | null>(null);
     const tags = splitTags(song.genre);
 
     const uniqueTags = Array.from(new Set(tags));
@@ -30,14 +32,51 @@ const CurrentSongDisplay: React.FC<CurrentSongDisplayProps> = React.memo(
     const onlineImagePath =
       imagePath && (imagePath.startsWith("http") || imagePath.startsWith("/"));
 
+    // 再生停止中やタブ非表示時は背景動画のデコードを停止する
+    useEffect(() => {
+      const videoEl = videoRef.current;
+      if (!song.video_path || !videoEl) return;
+
+      const audioEl = AudioEngine.getInstance().audio;
+
+      const syncVideoPlayback = () => {
+        const isTabVisible =
+          typeof document === "undefined" ||
+          document.visibilityState === "visible";
+        const isAudioPlaying = audioEl ? !audioEl.paused : true;
+
+        if (isTabVisible && isAudioPlaying) {
+          void videoEl.play?.().catch(() => {});
+        } else {
+          videoEl.pause?.();
+        }
+      };
+
+      syncVideoPlayback();
+
+      audioEl?.addEventListener("play", syncVideoPlayback);
+      audioEl?.addEventListener("pause", syncVideoPlayback);
+      audioEl?.addEventListener("ended", syncVideoPlayback);
+      document.addEventListener("visibilitychange", syncVideoPlayback);
+
+      return () => {
+        audioEl?.removeEventListener("play", syncVideoPlayback);
+        audioEl?.removeEventListener("pause", syncVideoPlayback);
+        audioEl?.removeEventListener("ended", syncVideoPlayback);
+        document.removeEventListener("visibilitychange", syncVideoPlayback);
+      };
+    }, [song.video_path, videoPath]);
+
     return (
       <div className="relative w-full h-full group font-mono">
         {song.video_path ? (
           <video
+            ref={videoRef}
             src={videoPath!}
             autoPlay
             loop
             muted
+            playsInline
             className="z-0 h-full w-full object-cover transition-all duration-1000 group-hover:scale-110 opacity-60 group-hover:opacity-40"
           />
         ) : onlineImagePath ? (

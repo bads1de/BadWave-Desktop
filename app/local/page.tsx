@@ -26,7 +26,9 @@ const LocalPage = () => {
   const [selectError, setSelectError] = useState<string | null>(null);
 
   // 統合プレイヤーシステムを使用
-  const player = usePlayer();
+  const setLocalSongs = usePlayer((state) => state.setLocalSongs);
+  const setIds = usePlayer((state) => state.setIds);
+  const setId = usePlayer((state) => state.setId);
 
   // TanStack Query を使用してキャッシュ戦略を適用
   const { libraryInfo: savedLibraryInfo } = useGetSavedLibraryInfo();
@@ -102,16 +104,16 @@ const LocalPage = () => {
         const localSongs = mp3Files
           .filter((f) => f.path)
           .map(mapFileToSong);
-        player.setLocalSongs(localSongs);
+        setLocalSongs(localSongs);
 
         // プレイリストを設定
         const songIds = localSongs.map((s) => s.id);
-        player.setIds(songIds);
+        setIds(songIds);
         // 現在の曲を設定
-        player.setId(song.id);
+        setId(song.id);
       }
     },
-    [player, mp3Files]
+    [setLocalSongs, setIds, setId, mp3Files]
   );
 
   // エラーメッセージ（選択エラーまたはスキャンエラー）

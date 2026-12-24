@@ -12,7 +12,9 @@ import usePlayer from "@/hooks/player/usePlayer";
 const OfflinePage = () => {
   const router = useRouter();
   const { isOnline } = useNetworkStatus();
-  const player = usePlayer();
+  const setLocalSongs = usePlayer((state) => state.setLocalSongs);
+  const setIds = usePlayer((state) => state.setIds);
+  const setId = usePlayer((state) => state.setId);
   const [offlineSongs, setOfflineSongs] = useState<Song[]>([]);
   const [isLoading, setIsLoading] = useState(true);
 
@@ -53,11 +55,11 @@ const OfflinePage = () => {
     if (!song) return;
 
     // オフライン曲を一括でプレイヤーにセット
-    player.setLocalSongs(offlineSongs);
-    player.setIds(offlineSongs.map((s) => s.id));
+    setLocalSongs(offlineSongs);
+    setIds(offlineSongs.map((s) => s.id));
 
     // 再生開始
-    player.setId(id);
+    setId(id);
   };
 
   return (

@@ -35,12 +35,12 @@ export default function AllSongsPage() {
   useSyncAllSongs();
 
   // プレイヤー
-  const player = usePlayer();
+  const setId = usePlayer((state) => state.setId);
   const onPlay = useOnPlay(songs);
 
   const handlePlay = (id: string) => {
     onPlay(id);
-    player.setId(id);
+    setId(id);
   };
 
   const handlePageChange = (newPage: number) => {
