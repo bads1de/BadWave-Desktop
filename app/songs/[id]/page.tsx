@@ -19,8 +19,8 @@ import {
   ClipboardCopy,
   Cloud,
   CloudOff,
+  Mic2,
 } from "lucide-react";
-import { MdLyrics } from "react-icons/md";
 import Image from "next/image";
 import { twMerge } from "tailwind-merge";
 import Link from "next/link";
@@ -406,7 +406,7 @@ const SongPage = (props: SongPageProps) => {
                   )}
                 >
                   <div className="flex items-center gap-3">
-                    <MdLyrics size={18} />
+                    <Mic2 size={18} />
                     <span>LYRICS_ENCRYPTION</span>
                   </div>
                   {activeTab === "lyrics" && (

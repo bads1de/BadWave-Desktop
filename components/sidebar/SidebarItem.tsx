@@ -1,13 +1,13 @@
 "use client";
 
-import { IconType } from "react-icons";
+import type { ComponentType } from "react";
 import Link from "next/link";
 import { twMerge } from "tailwind-merge";
 import Hover from "../common/Hover";
 import { memo } from "react";
 
 interface SidebarItemProps {
-  icon: IconType;
+  icon: ComponentType<{ size?: number | string; className?: string }>;
   label: string;
   active?: boolean;
   href: string;

@@ -6,7 +6,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Playlist, Song } from "@/types";
-import { RiPlayListAddFill, RiPlayListFill } from "react-icons/ri";
+import { ListPlus, ListMusic } from "lucide-react";
 import toast from "react-hot-toast";
 import { ERROR_MESSAGES } from "@/constants/errorMessages";
 import { useUser } from "@/hooks/auth/useUser";
@@ -92,7 +92,7 @@ const AddPlaylist: React.FC<PlaylistMenuProps> = React.memo(({
         }`}
       >
         <div className="p-2 border border-theme-500/20 group-hover:border-theme-500/60 bg-theme-500/5 group-hover:bg-theme-500/20 transition-all rounded-none">
-          {children || <RiPlayListAddFill size={20} />}
+          {children || <ListPlus size={20} />}
         </div>
       </DropdownMenuTrigger>
       <DropdownMenuContent side="top" align="center" className="font-mono bg-[#0a0a0f]/95 backdrop-blur-xl border-theme-500/40 p-2 min-w-[200px]">
@@ -109,7 +109,7 @@ const AddPlaylist: React.FC<PlaylistMenuProps> = React.memo(({
               className="flex items-center justify-between group/item p-2 hover:bg-theme-500/10 focus:bg-theme-500/20 transition-all cursor-pointer"
             >
               <div className="flex items-center">
-                <RiPlayListFill size={14} className="mr-3 text-theme-500/60 group-hover/item:text-theme-500" />
+                <ListMusic size={14} className="mr-3 text-theme-500/60 group-hover/item:text-theme-500" />
                 <span className="text-xs tracking-wider uppercase">{playlist.title}</span>
               </div>
               {isInPlaylist[playlist.id] && (

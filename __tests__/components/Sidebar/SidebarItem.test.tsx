@@ -4,7 +4,7 @@
 import React from "react";
 import { render, screen } from "@testing-library/react";
 import SidebarItem from "@/components/sidebar/SidebarItem";
-import { HiHome } from "react-icons/hi";
+import { Home } from "lucide-react";
 
 // Mock Hover component to avoid TooltipProvider issues in tests
 jest.mock("@/components/common/Hover", () => ({
@@ -14,7 +14,7 @@ jest.mock("@/components/common/Hover", () => ({
 
 describe("SidebarItem", () => {
   const props = {
-    icon: HiHome,
+    icon: Home,
     label: "Home",
     href: "/",
     active: false,

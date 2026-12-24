@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useCallback, useEffect, useState } from "react";
-import { HiSpeakerWave, HiSpeakerXMark } from "react-icons/hi2";
+import { Volume2, VolumeX } from "lucide-react";
 import useVolumeStore from "@/hooks/stores/useVolumeStore";
 import Slider from "./Slider";
 
@@ -10,7 +10,7 @@ const VolumeControl: React.FC = React.memo(() => {
   const setVolume = useVolumeStore((state) => state.setVolume);
   const [showSlider, setShowSlider] = useState(false);
 
-  const VolumeIcon = volume === 0 ? HiSpeakerXMark : HiSpeakerWave;
+  const VolumeIcon = volume === 0 ? VolumeX : Volume2;
 
   const handleClick = useCallback(() => {
     setShowSlider((prev) => !prev);

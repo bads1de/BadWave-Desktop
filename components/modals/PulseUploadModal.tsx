@@ -2,7 +2,7 @@
 
 import React, { memo, useCallback, useRef } from "react";
 import { useForm, SubmitHandler, FieldValues } from "react-hook-form";
-import { RiPulseLine } from "react-icons/ri";
+import { Activity } from "lucide-react";
 
 import usePulseUploadModal from "@/hooks/modal/usePulseUploadModal";
 import usePulseUploadMutation from "@/hooks/mutations/usePulseUploadMutation";
@@ -95,7 +95,7 @@ const PulseUploadModal: React.FC = memo(() => {
       >
         <div className="flex items-center justify-center mb-2">
           <div className="p-4 rounded-2xl bg-gradient-to-br from-theme-500/20 to-theme-600/10 border border-theme-500/20">
-            <RiPulseLine className="w-10 h-10 text-theme-400" />
+            <Activity className="w-10 h-10 text-theme-400" />
           </div>
         </div>
 
@@ -153,7 +153,7 @@ const PulseUploadModal: React.FC = memo(() => {
           <div className="p-3 rounded-xl bg-zinc-800/50 border border-zinc-700/30">
             <div className="flex items-center gap-3">
               <div className="p-2 rounded-lg bg-theme-500/10">
-                <RiPulseLine className="w-5 h-5 text-theme-400" />
+                <Activity className="w-5 h-5 text-theme-400" />
               </div>
               <audio ref={audioRef} controls className="flex-1 h-8">
                 <source src={audioPreview} type="audio/mpeg" />
@@ -193,7 +193,7 @@ const PulseUploadModal: React.FC = memo(() => {
             </span>
           ) : (
             <span className="flex items-center gap-2">
-              <RiPulseLine className="w-5 h-5" />
+              <Activity className="w-5 h-5" />
               Pulseを投稿
             </span>
           )}

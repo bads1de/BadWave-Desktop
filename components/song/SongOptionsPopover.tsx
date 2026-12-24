@@ -1,7 +1,6 @@
 "use client";
 
 import { Song } from "@/types";
-import { BsThreeDots } from "react-icons/bs";
 import {
   Popover,
   PopoverContent,
@@ -12,12 +11,11 @@ import DeletePlaylistSongsBtn from "@/components/playlist/DeletePlaylistSongsBtn
 import { useState, memo, useCallback } from "react";
 import PreviewDownloadModal from "@/components/modals/DownloadPreviewModal";
 import useDownload from "@/hooks/data/useDownload";
-import { Download } from "lucide-react";
+import { Download, MoreHorizontal, CloudDownload, Trash2 } from "lucide-react";
 import { downloadFile } from "@/libs/utils";
 import { useUser } from "@/hooks/auth/useUser";
 import useDownloadSong from "@/hooks/utils/useDownloadSong";
 import { useNetworkStatus } from "@/hooks/utils/useNetworkStatus";
-import { IoCloudDownloadOutline, IoTrashOutline } from "react-icons/io5";
 import { isLocalSong } from "@/libs/songUtils";
 import DisabledOverlay from "../common/DisabledOverlay";
 
@@ -82,7 +80,7 @@ const SongOptionsPopover: React.FC<SongOptionsPopoverProps> = memo(
               className="text-neutral-400 cursor-pointer hover:text-white transition-all duration-300 drop-shadow-[0_0_5px_rgba(var(--theme-500),0.3)]"
               aria-label="More Options"
             >
-              <BsThreeDots size={20} />
+              <MoreHorizontal size={20} />
             </button>
           </PopoverTrigger>
           <PopoverContent
@@ -145,7 +143,7 @@ const SongOptionsPopover: React.FC<SongOptionsPopoverProps> = memo(
                       onClick={() => remove()}
                       disabled={isDownloading}
                     >
-                      <IoTrashOutline
+                      <Trash2
                         size={16}
                         className="mr-3 group-hover:text-red-500"
                       />
@@ -157,7 +155,7 @@ const SongOptionsPopover: React.FC<SongOptionsPopoverProps> = memo(
                       onClick={() => download()}
                       disabled={isDownloading}
                     >
-                      <IoCloudDownloadOutline
+                      <CloudDownload
                         size={16}
                         className="mr-3 group-hover:text-theme-500"
                       />

@@ -17,7 +17,7 @@ import Input from "../common/Input";
 import { Textarea } from "../ui/textarea";
 import GenreSelect from "../genre/GenreSelect";
 import Button from "../common/Button";
-import { RiUploadCloud2Line, RiMusic2Line } from "react-icons/ri";
+import { CloudUpload, Music2 } from "lucide-react";
 import { ERROR_MESSAGES } from "@/constants/errorMessages";
 
 const UploadModal: React.FC = memo(() => {
@@ -240,7 +240,7 @@ const UploadModal: React.FC = memo(() => {
               />
               <div className="flex items-center gap-3">
                 <div className="p-2 rounded-lg bg-theme-500/10 group-hover:bg-theme-500/20 transition-colors">
-                  <RiUploadCloud2Line className="w-5 h-5 text-theme-400 group-hover:text-theme-300 transition-colors" />
+                  <CloudUpload className="w-5 h-5 text-theme-400 group-hover:text-theme-300 transition-colors" />
                 </div>
                 <div>
                   <p className="text-sm text-zinc-400 group-hover:text-zinc-300 transition-colors">
@@ -305,7 +305,7 @@ const UploadModal: React.FC = memo(() => {
             </span>
           ) : (
             <span className="flex items-center gap-2">
-              <RiMusic2Line className="w-5 h-5" />
+              <Music2 className="w-5 h-5" />
               アップロード
             </span>
           )}

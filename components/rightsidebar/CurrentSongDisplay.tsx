@@ -1,8 +1,7 @@
 import React, { useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
-import { CiPlay1 } from "react-icons/ci";
-import { AiOutlineHeart } from "react-icons/ai";
+import { Play, Heart } from "lucide-react";
 import { Song } from "@/types";
 import { splitTags } from "@/libs/utils";
 import ScrollingText from "../common/ScrollingText";
@@ -97,11 +96,11 @@ const CurrentSongDisplay: React.FC<CurrentSongDisplayProps> = React.memo(
 
             <div className="flex items-center gap-6 py-3 border-y border-theme-500/10 text-[10px] font-bold text-theme-500/60 tracking-widest uppercase">
               <div className="flex items-center gap-2">
-                <CiPlay1 size={14} className="text-theme-500" />
+                <Play size={14} className="text-theme-500" />
                 <span>LOG: {song.count}</span>
               </div>
               <div className="flex items-center gap-2">
-                <AiOutlineHeart size={14} className="text-theme-500" />
+                <Heart size={14} className="text-theme-500" />
                 <span>AFF: {song.like_count}</span>
               </div>
               <div className="ml-auto">

@@ -2,7 +2,7 @@
 
 import { Song } from "@/types";
 import useDownloadSong from "@/hooks/utils/useDownloadSong";
-import { IoCloudDone } from "react-icons/io5";
+import { CloudDownload } from "lucide-react";
 
 interface DownloadIndicatorProps {
   song: Song;
@@ -27,7 +27,7 @@ const DownloadIndicator: React.FC<DownloadIndicatorProps> = ({
 
   return (
     <div className="flex items-center text-theme-500 drop-shadow-[0_0_8px_rgba(var(--theme-500),0.6)]">
-      <IoCloudDone size={size} />
+      <CloudDownload size={size} />
     </div>
   );
 };

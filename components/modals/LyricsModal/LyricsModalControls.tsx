@@ -1,8 +1,7 @@
 ﻿"use client";
 
 import React from "react";
-import { BsPauseFill, BsPlayFill } from "react-icons/bs";
-import { AiFillStepBackward, AiFillStepForward } from "react-icons/ai";
+import { Pause, Play, SkipBack, SkipForward } from "lucide-react";
 import PlayerProgress from "@/components/player/PlayerProgress";
 
 interface LyricsModalControlsProps {
@@ -28,7 +27,7 @@ const LyricsModalControls: React.FC<LyricsModalControlsProps> = ({
   onPlayPrevious,
   onPlayNext,
 }) => {
-  const Icon = isPlaying ? BsPauseFill : BsPlayFill;
+  const Icon = isPlaying ? Pause : Play;
 
   return (
     <div className="w-full px-8 py-4 bg-black/60 backdrop-blur-xl border-t border-white/5">
@@ -53,7 +52,7 @@ const LyricsModalControls: React.FC<LyricsModalControlsProps> = ({
           className="text-neutral-400 hover:text-white transition-all duration-200 hover:scale-110"
           aria-label="Previous"
         >
-          <AiFillStepBackward size={28} />
+          <SkipBack size={28} />
         </button>
 
         {/* 再生/一時停止 */}
@@ -62,7 +61,7 @@ const LyricsModalControls: React.FC<LyricsModalControlsProps> = ({
           className="w-14 h-14 flex items-center justify-center rounded-full bg-white hover:bg-neutral-200 transition-all duration-200 hover:scale-105 shadow-lg shadow-white/20"
           aria-label={isPlaying ? "Pause" : "Play"}
         >
-          <Icon size={28} className="text-black" />
+          <Icon size={28} fill="currentColor" className="text-black" />
         </button>
 
         {/* 次の曲 */}
@@ -71,7 +70,7 @@ const LyricsModalControls: React.FC<LyricsModalControlsProps> = ({
           className="text-neutral-400 hover:text-white transition-all duration-200 hover:scale-110"
           aria-label="Next"
         >
-          <AiFillStepForward size={28} />
+          <SkipForward size={28} />
         </button>
       </div>
     </div>

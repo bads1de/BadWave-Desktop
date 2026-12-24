@@ -1,9 +1,6 @@
 "use client";
 
-import { AiOutlinePlus } from "react-icons/ai";
-import { RiPlayListFill, RiPulseLine } from "react-icons/ri";
-import { GiMicrophone } from "react-icons/gi";
-import { BsWrench } from "react-icons/bs";
+import { Plus, ListMusic, Activity, Mic, Wrench } from "lucide-react";
 import useAuthModal from "@/hooks/auth/useAuthModal";
 import { useUser } from "@/hooks/auth/useUser";
 import useUploadModal from "@/hooks/modal/useUploadModal";
@@ -93,7 +90,7 @@ const Studio: React.FC<StudioProps> = ({ isCollapsed }) => {
               side="right"
             >
               <div className="p-3 rounded-xl">
-                <BsWrench
+                <Wrench
                   size={24}
                   className="transition-all duration-300 text-theme-500/60 group-hover:text-theme-300"
                 />
@@ -101,7 +98,7 @@ const Studio: React.FC<StudioProps> = ({ isCollapsed }) => {
             </Hover>
           ) : (
             <>
-              <BsWrench
+              <Wrench
                 size={24}
                 className="text-theme-500/60 group-hover:text-theme-300 transition-all duration-300 drop-shadow-[0_0_8px_rgba(var(--theme-500),0)] group-hover:drop-shadow-[0_0_8px_rgba(var(--theme-500),0.8)]"
               />
@@ -125,7 +122,7 @@ const Studio: React.FC<StudioProps> = ({ isCollapsed }) => {
             onClick={() => openModal("playlist")}
             className="flex items-center gap-x-3 px-3 py-3 rounded-none transition-all duration-300 border border-transparent hover:border-theme-500/30 text-theme-500/60 hover:text-white hover:bg-theme-500/10 w-full text-left cyber-glitch"
           >
-            <RiPlayListFill size={20} />
+            <ListMusic size={20} />
             <p className="font-bold">{"// INIT_PLAYLIST"}</p>
           </button>
 
@@ -133,7 +130,7 @@ const Studio: React.FC<StudioProps> = ({ isCollapsed }) => {
             onClick={() => openModal("music")}
             className="flex items-center gap-x-3 px-3 py-3 rounded-none transition-all duration-300 border border-transparent hover:border-theme-500/30 text-theme-500/60 hover:text-white hover:bg-theme-500/10 w-full text-left cyber-glitch"
           >
-            <AiOutlinePlus size={20} />
+            <Plus size={20} />
             <p className="font-bold">{"// INGEST_BINARY"}</p>
           </button>
 
@@ -141,7 +138,7 @@ const Studio: React.FC<StudioProps> = ({ isCollapsed }) => {
             onClick={() => openModal("spotlight")}
             className="flex items-center gap-x-3 px-3 py-3 rounded-none transition-all duration-300 border border-transparent hover:border-theme-500/30 text-theme-500/60 hover:text-white hover:bg-theme-500/10 w-full text-left cyber-glitch"
           >
-            <GiMicrophone size={20} />
+            <Mic size={20} />
             <p className="font-bold">{"// SPOTLIGHT_SYNC"}</p>
           </button>
 
@@ -149,7 +146,7 @@ const Studio: React.FC<StudioProps> = ({ isCollapsed }) => {
             onClick={() => openModal("pulse")}
             className="flex items-center gap-x-3 px-3 py-3 rounded-none transition-all duration-300 border border-transparent hover:border-theme-500/30 text-theme-500/60 hover:text-white hover:bg-theme-500/10 w-full text-left cyber-glitch"
           >
-            <RiPulseLine size={20} />
+            <Activity size={20} />
             <p className="font-bold">{"// PULSE_GEN"}</p>
           </button>
         </div>

@@ -4,11 +4,10 @@ import { Song } from "@/types";
 import { twMerge } from "tailwind-merge";
 import Image from "next/image";
 import Link from "next/link";
-import { CiHeart, CiPlay1 } from "react-icons/ci";
+import { Heart, Play, CloudOff } from "lucide-react";
 import ScrollingText from "../common/ScrollingText";
 import { memo, useCallback, useState, useEffect, useMemo } from "react";
 import useDownloadSong from "@/hooks/utils/useDownloadSong";
-import { IoCloudOffline } from "react-icons/io5";
 import { useNetworkStatus } from "@/hooks/utils/useNetworkStatus";
 import { getPlayableImagePath } from "@/libs/songUtils";
 import DownloadIndicator from "../common/DownloadIndicator";
@@ -82,7 +81,7 @@ const SongItem: React.FC<SongItemProps> = memo(({ onClick, data }) => {
         {!isPlayable && (
           <div className="absolute inset-0 flex items-center justify-center bg-black/40 z-10">
             <div className="text-center font-mono">
-              <IoCloudOffline
+              <CloudOff
                 size={32}
                 className="text-theme-500/40 mx-auto mb-2"
               />
@@ -133,7 +132,7 @@ const SongItem: React.FC<SongItemProps> = memo(({ onClick, data }) => {
                   : "text-theme-500/10",
               )}
             >
-              <CiPlay1 size={10} className="mr-1" />
+              <Play size={10} className="mr-1" />
               <span>{data.count}_PLAYS</span>
             </div>
             <div className="flex items-center gap-x-2">
@@ -145,7 +144,7 @@ const SongItem: React.FC<SongItemProps> = memo(({ onClick, data }) => {
                     : "text-theme-500/10",
                 )}
               >
-                <CiHeart size={10} className="mr-1" />
+                <Heart size={10} className="mr-1" />
                 <span>{data.like_count}_VAL</span>
               </div>
               {/* ダウンロード状態を表示 */}

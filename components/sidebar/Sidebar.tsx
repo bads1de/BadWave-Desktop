@@ -3,14 +3,20 @@
 import { twMerge } from "tailwind-merge";
 import { usePathname } from "next/navigation";
 import { useMemo, useState } from "react";
-import { HiHome, HiFolder } from "react-icons/hi";
-import { BiSearch, BiLibrary } from "react-icons/bi";
+import {
+  Home,
+  Folder,
+  Search,
+  Library,
+  ListMusic,
+  Activity,
+  Heart,
+  PanelLeftClose,
+} from "lucide-react";
 import Box from "../common/Box";
 import SidebarItem from "./SidebarItem";
 import Studio from "./Studio";
 import usePlayer from "@/hooks/player/usePlayer";
-import { RiPlayListFill, RiPulseLine } from "react-icons/ri";
-import { FaHeart } from "react-icons/fa6";
 import { useUser } from "@/hooks/auth/useUser";
 import { Button } from "../ui/button";
 import { ROUTES } from "@/constants";
@@ -18,7 +24,6 @@ import { Popover, PopoverContent, PopoverTrigger } from "../ui/popover";
 import Link from "next/link";
 import Hover from "../common/Hover";
 import Image from "next/image";
-import { GoSidebarCollapse } from "react-icons/go";
 import UserCard from "./UserCard";
 
 interface SidebarProps {
@@ -34,25 +39,25 @@ const Sidebar: React.FC<SidebarProps> = ({ children }) => {
   const routes = useMemo(
     () => [
       {
-        icon: HiHome,
+        icon: Home,
         label: "ホーム",
         active: pathname === "/",
         href: "/",
       },
       {
-        icon: BiSearch,
+        icon: Search,
         label: "検索",
         active: pathname === "/search",
         href: "/search",
       },
       {
-        icon: HiFolder,
+        icon: Folder,
         label: "ローカル",
         active: pathname === "/local",
         href: "/local",
       },
       {
-        icon: RiPulseLine,
+        icon: Activity,
         label: "Pulse",
         active: pathname === "/pulse",
         href: "/pulse",
@@ -122,7 +127,7 @@ const Sidebar: React.FC<SidebarProps> = ({ children }) => {
               className="text-theme-500 hover:text-white hover:bg-theme-500/20 transition-all duration-300 border border-transparent hover:border-theme-500/30"
               onClick={() => setIsCollapsed(!isCollapsed)}
             >
-              <GoSidebarCollapse size={24} />
+              <PanelLeftClose size={24} />
             </Button>
           )}
         </div>
@@ -181,7 +186,7 @@ const Sidebar: React.FC<SidebarProps> = ({ children }) => {
                           side="right"
                         >
                           <div className="p-3 rounded-xl">
-                            <BiLibrary
+                            <Library
                               size={24}
                               className={twMerge(
                                 "transition-all duration-300",
@@ -194,7 +199,7 @@ const Sidebar: React.FC<SidebarProps> = ({ children }) => {
                         </Hover>
                       ) : (
                         <>
-                          <BiLibrary
+                          <Library
                             size={24}
                             className={twMerge(
                               isLibraryActive &&
@@ -223,7 +228,7 @@ const Sidebar: React.FC<SidebarProps> = ({ children }) => {
                             : "text-theme-500/60 hover:text-white hover:bg-theme-500/10",
                         )}
                       >
-                        <RiPlayListFill size={20} />
+                        <ListMusic size={20} />
                         <p className="font-bold">{"// PLAYLISTS"}</p>
                       </Link>
                       <Link
@@ -235,7 +240,7 @@ const Sidebar: React.FC<SidebarProps> = ({ children }) => {
                             : "text-theme-500/60 hover:text-white hover:bg-theme-500/10",
                         )}
                       >
-                        <FaHeart size={20} />
+                        <Heart size={20} />
                         <p className="font-bold">{"// LIKED_LOG"}</p>
                       </Link>
                     </div>

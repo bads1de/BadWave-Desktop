@@ -2,8 +2,14 @@
 
 import React, { useRef, useEffect } from "react";
 import Image from "next/image";
-import { FaPlay, FaPause, FaStepBackward, FaStepForward } from "react-icons/fa";
-import { MdSkipPrevious, MdSkipNext } from "react-icons/md";
+import {
+  Play,
+  Pause,
+  Rewind,
+  FastForward,
+  SkipBack,
+  SkipForward,
+} from "lucide-react";
 import { Pulse } from "@/types";
 
 interface CityPopThemeProps {
@@ -395,14 +401,14 @@ const CityPopTheme: React.FC<CityPopThemeProps> = ({
               onClick={handlePrevPulse}
               className="text-gray-900 hover:text-pink-500 transition-transform active:scale-95"
             >
-              <MdSkipPrevious size={32} />
+              <SkipBack size={32} />
             </button>
 
             <button
               onClick={() => onSeek(-10)}
               className="text-gray-900 hover:text-cyan-500 transition-transform active:scale-95"
             >
-              <FaStepBackward size={20} />
+              <Rewind size={20} />
             </button>
 
             <button
@@ -410,9 +416,9 @@ const CityPopTheme: React.FC<CityPopThemeProps> = ({
               className="w-16 h-16 bg-gradient-to-br from-yellow-300 to-yellow-500 hover:from-yellow-200 hover:to-yellow-400 rounded-full border-2 border-black flex items-center justify-center shadow-[3px_3px_0px_0px_rgba(0,0,0,1)] transform hover:-translate-y-1 active:translate-y-0 active:shadow-none transition-all"
             >
               {isPlaying ? (
-                <FaPause size={24} className="text-black" />
+                <Pause size={24} fill="currentColor" className="text-black" />
               ) : (
-                <FaPlay size={24} className="text-black ml-1" />
+                <Play size={24} fill="currentColor" className="text-black ml-1" />
               )}
             </button>
 
@@ -420,14 +426,14 @@ const CityPopTheme: React.FC<CityPopThemeProps> = ({
               onClick={() => onSeek(10)}
               className="text-gray-900 hover:text-cyan-500 transition-transform active:scale-95"
             >
-              <FaStepForward size={20} />
+              <FastForward size={20} />
             </button>
 
             <button
               onClick={handleNextPulse}
               className="text-gray-900 hover:text-pink-500 transition-transform active:scale-95"
             >
-              <MdSkipNext size={32} />
+              <SkipForward size={32} />
             </button>
           </div>
         </div>

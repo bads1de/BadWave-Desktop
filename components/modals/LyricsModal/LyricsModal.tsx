@@ -2,8 +2,7 @@
 
 import React from "react";
 import * as Dialog from "@radix-ui/react-dialog";
-import { IoMdClose } from "react-icons/io";
-import { HiOutlineQueueList } from "react-icons/hi2";
+import { X, ListMusic } from "lucide-react";
 import { Song } from "@/types";
 import useLyricsModalStore from "@/hooks/stores/useLyricsModalStore";
 import SyncedLyrics from "@/components/lyrics/SyncedLyrics";
@@ -102,7 +101,7 @@ const LyricsModal: React.FC<LyricsModalProps> = ({
               "
               aria-label="Queue"
             >
-              <HiOutlineQueueList size={20} />
+              <ListMusic size={20} />
             </button>
 
             {/* 閉じるボタン */}
@@ -118,7 +117,7 @@ const LyricsModal: React.FC<LyricsModalProps> = ({
                 "
                 aria-label="Close"
               >
-                <IoMdClose size={20} />
+                <X size={20} />
               </button>
             </Dialog.Close>
           </div>

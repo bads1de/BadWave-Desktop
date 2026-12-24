@@ -1,7 +1,7 @@
 "use client";
 
 import React from "react";
-import { HiDownload, HiTrash } from "react-icons/hi";
+import { Download, Trash2 } from "lucide-react";
 import useBulkDownload from "@/hooks/downloads/useBulkDownload";
 import { useNetworkStatus } from "@/hooks/utils/useNetworkStatus";
 import { Song } from "@/types";
@@ -149,7 +149,7 @@ const BulkDownloadButton: React.FC<BulkDownloadButtonProps> = ({
         </>
       ) : isAllDownloaded ? (
         <>
-          <HiTrash className="w-4 h-4 transition-transform group-hover:scale-110" />
+          <Trash2 className="w-4 h-4 transition-transform group-hover:scale-110" />
           <span>{deleteLabel}</span>
           <span className="text-[10px] opacity-60 font-medium">
             ({songs.length}曲)
@@ -157,7 +157,7 @@ const BulkDownloadButton: React.FC<BulkDownloadButtonProps> = ({
         </>
       ) : (
         <>
-          <HiDownload className="w-4 h-4 transition-transform group-hover:translate-y-0.5" />
+          <Download className="w-4 h-4 transition-transform group-hover:translate-y-0.5" />
           <span>{downloadLabel}</span>
           {songs.length > 0 && (
             <span className="text-[10px] opacity-60 font-medium">

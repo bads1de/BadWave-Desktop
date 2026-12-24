@@ -1,6 +1,6 @@
 "use client";
 
-import { FaPlay } from "react-icons/fa";
+import { Play } from "lucide-react";
 
 interface PlayButtonProps {
   size?: number;
@@ -29,7 +29,7 @@ const PlayButton: React.FC<PlayButtonProps> = ({ size = 35 }) => {
       "
     >
       <div className="absolute inset-0 rounded-full bg-white/20 opacity-0 group-hover:opacity-100 transition-opacity duration-300 blur-md" />
-      <FaPlay className="text-black relative ml-1" size={size / 2} />
+      <Play fill="currentColor" className="text-black relative ml-1" size={size / 2} />
     </button>
   );
 };

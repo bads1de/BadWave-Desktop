@@ -8,7 +8,7 @@ import ScrollingText from "../common/ScrollingText";
 import { memo, useCallback, useMemo } from "react";
 import { useNetworkStatus } from "@/hooks/utils/useNetworkStatus";
 import useDownloadSong from "@/hooks/utils/useDownloadSong";
-import { IoCloudDone, IoCloudOffline } from "react-icons/io5";
+import { CloudDownload, CloudOff } from "lucide-react";
 import { getPlayableImagePath } from "@/libs/songUtils";
 
 interface MediaItemProps {
@@ -113,7 +113,7 @@ const MediaItem: React.FC<MediaItemProps> = memo(
           {/* オフラインで再生不可のインジケーター */}
           {!isPlayable && (
             <div className="absolute inset-0 flex items-center justify-center bg-black/60">
-              <IoCloudOffline size={16} className="text-theme-500/60" />
+              <CloudOff size={16} className="text-theme-500/60" />
             </div>
           )}
         </div>
@@ -125,7 +125,7 @@ const MediaItem: React.FC<MediaItemProps> = memo(
               </div>
               {/* ダウンロード済みインジケーター */}
               {isDownloaded && (
-                <IoCloudDone
+                <CloudDownload
                   size={12}
                   className="text-theme-500 flex-shrink-0 drop-shadow-[0_0_5px_rgba(var(--theme-500),0.5)]"
                 />

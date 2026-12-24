@@ -5,12 +5,11 @@ import Image from "next/image";
 import { Song } from "@/types";
 import usePlayer from "@/hooks/player/usePlayer";
 import { twMerge } from "tailwind-merge";
-import { Play, Heart, PlayIcon } from "lucide-react";
+import { Play, Heart, PlayIcon, CloudDownload, CloudOff } from "lucide-react";
 import { motion } from "framer-motion";
 import Link from "next/link";
 import { useNetworkStatus } from "@/hooks/utils/useNetworkStatus";
 import useDownloadSong from "@/hooks/utils/useDownloadSong";
-import { IoCloudDone, IoCloudOffline } from "react-icons/io5";
 import { getPlayableImagePath } from "@/libs/songUtils";
 import { ROUTES } from "@/constants";
 
@@ -114,7 +113,7 @@ const SongList: React.FC<SongListProps> = memo(
             </div>
           ) : (
             <div className="absolute inset-0 bg-black/60 flex items-center justify-center">
-              <IoCloudOffline size={20} className="text-theme-500/40" />
+              <CloudOff size={20} className="text-theme-500/40" />
             </div>
           )}
         </div>
@@ -187,7 +186,7 @@ const SongList: React.FC<SongListProps> = memo(
           {isDownloaded && (
             <div className="flex items-center">
               <div className="text-theme-500 drop-shadow-[0_0_8px_rgba(var(--theme-500),0.5)]">
-                <IoCloudDone size={16} />
+                <CloudDownload size={16} />
               </div>
             </div>
           )}

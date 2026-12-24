@@ -2,8 +2,7 @@
 
 import * as React from "react";
 import { useState } from "react";
-import { BsThreeDots } from "react-icons/bs";
-import { Edit2, Trash2, Globe2, Lock } from "lucide-react";
+import { MoreHorizontal, Edit2, Trash2, Globe2, Lock } from "lucide-react";
 import { createClient } from "@/libs/supabase/client";
 import { useRouter } from "next/navigation";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
@@ -170,7 +169,7 @@ const PlaylistOptionsPopover: React.FC<PlaylistOptionsPopoverProps> = ({
           className="text-neutral-400 cursor-pointer hover:text-white transition"
           aria-label="More Options"
         >
-          <BsThreeDots size={20} />
+          <MoreHorizontal size={20} />
         </button>
       </PopoverTrigger>
       <PopoverContent

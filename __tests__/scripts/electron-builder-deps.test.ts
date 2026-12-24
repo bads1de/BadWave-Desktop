@@ -99,7 +99,6 @@ describe("electron-builder-deps & electron-builder.config.js configuration", () 
       "framer-motion",
       "recharts",
       "lucide-react",
-      "react-icons",
       "sharp",
       "@img/sharp-win32-x64",
     ]) {

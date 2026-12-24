@@ -1,6 +1,6 @@
 import React from "react";
 import * as Dialog from "@radix-ui/react-dialog";
-import { IoMdClose } from "react-icons/io";
+import { X } from "lucide-react";
 
 interface ModalProps {
   isOpen: boolean;
@@ -127,7 +127,7 @@ const Modal: React.FC<ModalProps> = ({
               "
               aria-label="Close"
             >
-              <IoMdClose className="h-5 w-5 text-theme-500" />
+              <X className="h-5 w-5 text-theme-500" />
             </button>
           </Dialog.Close>
 

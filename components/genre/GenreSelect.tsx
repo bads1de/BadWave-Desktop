@@ -2,7 +2,7 @@
 
 import { genres } from "@/constants";
 import * as RadixSelect from "@radix-ui/react-select";
-import { BsChevronDown } from "react-icons/bs";
+import { ChevronDown } from "lucide-react";
 import { twMerge } from "tailwind-merge";
 
 interface GenreSelectProps {
@@ -37,7 +37,7 @@ const GenreSelect: React.FC<GenreSelectProps> = ({
           className="text-neutral-400 group-hover:text-neutral-300"
         />
         <RadixSelect.Icon>
-          <BsChevronDown
+          <ChevronDown
             size={16}
             className="text-neutral-400 group-hover:text-neutral-300 transition-transform duration-300 group-data-[state=open]:rotate-180"
           />

@@ -1,7 +1,13 @@
 "use client";
 
-import { FaPlay, FaPause, FaStepBackward, FaStepForward } from "react-icons/fa";
-import { MdSkipPrevious, MdSkipNext } from "react-icons/md";
+import {
+  Play,
+  Pause,
+  Rewind,
+  FastForward,
+  SkipBack,
+  SkipForward,
+} from "lucide-react";
 import { formatTime } from "@/libs/utils";
 
 interface RetroPlayerProps {
@@ -42,7 +48,7 @@ const RetroPlayer: React.FC<RetroPlayerProps> = ({
           onClick={onPrev}
           title="Previous Track"
         >
-          <MdSkipPrevious
+          <SkipBack
             className="text-purple-300 group-hover:text-purple-100 drop-shadow-[0_0_5px_rgba(128,0,255,0.8)]"
             size={28}
           />
@@ -53,7 +59,7 @@ const RetroPlayer: React.FC<RetroPlayerProps> = ({
           onClick={() => onSeek(-15)}
           title="-15 seconds"
         >
-          <FaStepBackward
+          <Rewind
             className="text-cyan-300 group-hover:text-cyan-100 drop-shadow-[0_0_5px_rgba(0,255,255,0.8)]"
             size={20}
           />
@@ -70,12 +76,14 @@ const RetroPlayer: React.FC<RetroPlayerProps> = ({
           />
 
           {isPlaying ? (
-            <FaPause
+            <Pause
+              fill="currentColor"
               className="text-pink-400 group-hover:text-pink-100 drop-shadow-[0_0_8px_rgba(255,0,255,1)]"
               size={36}
             />
           ) : (
-            <FaPlay
+            <Play
+              fill="currentColor"
               className="text-pink-400 group-hover:text-pink-100 drop-shadow-[0_0_8px_rgba(255,0,255,1)] ml-2"
               size={36}
             />
@@ -87,7 +95,7 @@ const RetroPlayer: React.FC<RetroPlayerProps> = ({
           onClick={() => onSeek(15)}
           title="+15 seconds"
         >
-          <FaStepForward
+          <FastForward
             className="text-cyan-300 group-hover:text-cyan-100 drop-shadow-[0_0_5px_rgba(0,255,255,0.8)]"
             size={20}
           />
@@ -98,7 +106,7 @@ const RetroPlayer: React.FC<RetroPlayerProps> = ({
           onClick={onNext}
           title="Next Track"
         >
-          <MdSkipNext
+          <SkipForward
             className="text-purple-300 group-hover:text-purple-100 drop-shadow-[0_0_5px_rgba(128,0,255,0.8)]"
             size={28}
           />

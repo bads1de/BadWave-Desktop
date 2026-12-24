@@ -1,7 +1,7 @@
 "use client";
 
 import React from "react";
-import { RiDeleteBin5Line } from "react-icons/ri";
+import { Trash2 } from "lucide-react";
 import useMutatePlaylistSong from "@/hooks/mutations/useMutatePlaylistSong";
 
 interface DeletePlaylistSongsBtnProps {
@@ -43,7 +43,7 @@ const DeletePlaylistSongsBtn: React.FC<DeletePlaylistSongsBtnProps> = ({
       disabled={deletePlaylistSong.isPending || disabled}
       onClick={!disabled ? handleDeletePlaylistSongs : undefined}
     >
-      <RiDeleteBin5Line size={28} className="mr-2" />
+      <Trash2 size={28} className="mr-2" />
       {showText && <span className="text-sm font-semibold">削除</span>}
     </button>
   );

@@ -9,7 +9,7 @@ import { getPlayableImagePath } from "@/libs/songUtils";
 import { twMerge } from "tailwind-merge";
 import { motion, useSpring } from "framer-motion";
 import { useDrag } from "@use-gesture/react";
-import { BsChevronLeft } from "react-icons/bs";
+import { ChevronLeft } from "lucide-react";
 import { store } from "@/libs/electron/index";
 import { ELECTRON_STORE_KEYS, SPRING_SIDEBAR } from "@/constants";
 
@@ -190,7 +190,7 @@ const RightSidebar: React.FC<RightSidebarProps> = ({ children }) => {
                 "border-l border-theme-500/20",
               )}
             >
-              <BsChevronLeft className="text-theme-500/60 hover:text-white transition-colors" />
+              <ChevronLeft className="text-theme-500/60 hover:text-white transition-colors" />
             </div>
           )}
 

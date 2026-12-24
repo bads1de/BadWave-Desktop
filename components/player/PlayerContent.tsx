@@ -1,9 +1,14 @@
 import React from "react";
 import { twMerge } from "tailwind-merge";
-import { AiFillStepBackward, AiFillStepForward } from "react-icons/ai";
-import { BsPauseFill, BsPlayFill, BsRepeat1 } from "react-icons/bs";
-import { FaRandom } from "react-icons/fa";
-import { Mic2 } from "lucide-react";
+import {
+  SkipBack,
+  SkipForward,
+  Pause,
+  Play,
+  Repeat1,
+  Shuffle,
+  Mic2,
+} from "lucide-react";
 import { Playlist, Song } from "@/types";
 import LikeButton from "../LikeButton";
 import MediaItem from "../song/MediaItem";
@@ -61,7 +66,7 @@ const PlayerContent: React.FC<PlayerContentProps> = React.memo(
       currentTime: useAudioTimeStore.getState().currentTime,
     });
 
-    const Icon = isPlaying ? BsPauseFill : BsPlayFill;
+    const Icon = isPlaying ? Pause : Play;
 
     // イコライザーと再生速度、その他エフェクトを適用（AudioEngineを使用）
     useAudioEqualizer();
@@ -94,7 +99,7 @@ const PlayerContent: React.FC<PlayerContentProps> = React.memo(
           <div className="flex flex-col w-full justify-center items-center max-w-[600px] mx-auto font-mono">
             <div className="flex items-center gap-x-12">
               <div className="group relative">
-                <FaRandom
+                <Shuffle
                   onClick={toggleShuffle}
                   size={18}
                   className={twMerge(
@@ -109,7 +114,7 @@ const PlayerContent: React.FC<PlayerContentProps> = React.memo(
                 )}
               </div>
 
-              <AiFillStepBackward
+              <SkipBack
                 onClick={onPlayPrevious}
                 size={28}
                 className="text-theme-500/60 cursor-pointer hover:text-white transition-all duration-300 hover:drop-shadow-[0_0_8px_rgba(var(--theme-500),0.5)]"
@@ -130,6 +135,7 @@ const PlayerContent: React.FC<PlayerContentProps> = React.memo(
                 >
                   <Icon
                     size={28}
+                    fill="currentColor"
                     className="text-white group-hover/play:drop-shadow-[0_0_8px_white] transition-all duration-300"
                   />
                 </div>
@@ -138,14 +144,14 @@ const PlayerContent: React.FC<PlayerContentProps> = React.memo(
                 <div className="absolute bottom-0 left-0 w-2 h-2 border-b border-l border-theme-500/40 group-hover/play:border-theme-500" />
               </div>
 
-              <AiFillStepForward
+              <SkipForward
                 onClick={onPlayNext}
                 size={28}
                 className="text-theme-500/60 cursor-pointer hover:text-white transition-all duration-300 hover:drop-shadow-[0_0_8px_rgba(var(--theme-500),0.5)]"
               />
 
               <div className="group relative">
-                <BsRepeat1
+                <Repeat1
                   onClick={toggleRepeat}
                   size={22}
                   className={twMerge(
