@@ -7,7 +7,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import useSpotlightUploadMutation from "@/hooks/mutations/useSpotlightUploadMutation";
 import toast from "react-hot-toast";
 import { useRouter } from "next/navigation";
-import { uploadFileToR2 } from "@/actions/r2";
+import { uploadFileToR2, deleteFileFromR2 } from "@/actions/r2";
 import { checkIsAdmin } from "@/actions/checkAdmin";
 
 // モック
@@ -30,6 +30,7 @@ jest.mock("next/navigation", () => ({
 
 jest.mock("@/actions/r2", () => ({
   uploadFileToR2: jest.fn(),
+  deleteFileFromR2: jest.fn(),
 }));
 
 jest.mock("@/actions/checkAdmin", () => ({
@@ -112,5 +113,41 @@ describe("useSpotlightUploadMutation", () => {
     });
 
     expect(toast.error).toHaveBeenCalledWith("動画ファイルを選択してください");
+  });
+
+  it("DB insert失敗時にアップロード済みSpotlight動画をR2からロールバック削除する", async () => {
+    const consoleSpy = jest.spyOn(console, "error").mockImplementation(() => {});
+    (checkIsAdmin as jest.Mock).mockResolvedValue({ isAdmin: true });
+    (uploadFileToR2 as jest.Mock).mockResolvedValue({
+      success: true,
+      url: "https://r2.example.com/spotlight/spotlight-123.mp4",
+    });
+    (deleteFileFromR2 as jest.Mock).mockRejectedValue(new Error("R2 delete failed"));
+
+    const mockInsert = jest
+      .fn()
+      .mockResolvedValue({ error: { message: "DB insert failed" } });
+    mockFrom.mockReturnValue({ insert: mockInsert });
+
+    const { result } = renderHook(
+      () => useSpotlightUploadMutation({ onClose: mockOnClose }),
+      { wrapper: createWrapper() }
+    );
+
+    await act(async () => {
+      await expect(
+        result.current.mutateAsync({
+          title: "Title",
+          author: "Author",
+          genre: "Genre",
+          description: "Desc",
+          videoFile: new File([""], "video.mp4", { type: "video/mp4" }),
+        })
+      ).rejects.toThrow("DB insert failed");
+    });
+
+    expect(deleteFileFromR2).toHaveBeenCalledWith("spotlight", "spotlight-123.mp4");
+    expect(mockOnClose).not.toHaveBeenCalled();
+    consoleSpy.mockRestore();
   });
 });

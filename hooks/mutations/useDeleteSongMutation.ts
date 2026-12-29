@@ -90,6 +90,16 @@ const useDeleteSongMutation = () => {
         }
       }
 
+      if (deletedSong.video_path) {
+        const videoFileName = deletedSong.video_path.split("/").pop();
+        if (videoFileName) {
+          const result = await deleteFileFromR2("video", videoFileName);
+          if (!result.success) {
+            console.error("Failed to delete video file:", result.error);
+          }
+        }
+      }
+
       return { songId };
     },
     onSuccess: ({ songId }) => {

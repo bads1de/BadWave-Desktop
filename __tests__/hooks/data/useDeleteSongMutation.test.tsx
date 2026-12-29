@@ -79,6 +79,7 @@ describe("useDeleteSongMutation", () => {
       id: "123",
       song_path: "https://example.com/songs/song-file.mp3",
       image_path: "https://example.com/images/image-file.jpg",
+      video_path: "https://example.com/videos/video-file.mp4",
     };
 
     const mockSelect = jest
@@ -111,6 +112,7 @@ describe("useDeleteSongMutation", () => {
       "image",
       "image-file.jpg"
     );
+    expect(mockDeleteFileFromR2).toHaveBeenCalledWith("video", "video-file.mp4");
 
     // 成功トーストが表示されたことを確認
     expect(toast.success).toHaveBeenCalledWith("削除しました");

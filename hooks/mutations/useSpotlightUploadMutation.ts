@@ -6,7 +6,7 @@ import { useRouter } from "next/navigation";
 import { useUser } from "@/hooks/auth/useUser";
 import { createClient } from "@/libs/supabase/client";
 import { getErrorMessage } from "@/libs/utils/error";
-import { uploadFileToR2 } from "@/actions/r2";
+import { uploadFileToR2, deleteFileFromR2 } from "@/actions/r2";
 import { checkIsAdmin } from "@/actions/checkAdmin";
 import { CACHED_QUERIES, TABLES } from "@/constants";
 import { ERROR_MESSAGES } from "@/constants/errorMessages";
@@ -84,6 +84,10 @@ const useSpotlightUploadMutation = (
       });
 
       if (error) {
+        const videoKey = videoUrl.split("/").pop();
+        if (videoKey) {
+          await Promise.allSettled([deleteFileFromR2("spotlight", videoKey)]);
+        }
         toast.error(getErrorMessage(error));
         throw new Error(getErrorMessage(error));
       }
