@@ -280,4 +280,17 @@ describe("serveLocalFile", () => {
     expect(res.headers.get("ETag")).toBeTruthy();
     expect(res.headers.get("Cache-Control")).toBe("private, no-cache");
   });
+
+  it("denies access with 403 when isPathAllowed returns false and preserves CORS headers", async () => {
+    const url = new URL(`badwave://file/${encodeURIComponent(testFilePath)}`);
+    const isPathAllowed = jest.fn().mockReturnValue(false);
+
+    const res = await serveLocalFile(new Request(url.toString()), url, {
+      isPathAllowed,
+    });
+
+    expect(isPathAllowed).toHaveBeenCalledWith(expect.stringContaining("test-media-file.mp3"));
+    expect(res.status).toBe(403);
+    expect(res.headers.get("Access-Control-Allow-Origin")).toBe("*");
+  });
 });

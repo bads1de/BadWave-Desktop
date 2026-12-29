@@ -199,14 +199,29 @@ export default function useVisualizer({
     return unsubscribe;
   }, [isOpen, songId]);
 
-  // モーダルが閉じられたら生成状態をリセットする
+  // モーダルが閉じられたら実行中ジョブをキャンセルし生成状態をリセットする
   useEffect(() => {
     if (isOpen) return;
+    const jobId = jobIdRef.current;
+    if (jobId) {
+      jobIdRef.current = null;
+      void visualizer.cancel(jobId);
+    }
     setResult(null);
     setProgress(null);
     setIsGenerating(false);
-    jobIdRef.current = null;
   }, [isOpen]);
+
+  // コンポーネントアンマウント時も実行中ジョブをキャンセルして E_BUSY 残留を防ぐ
+  useEffect(() => {
+    return () => {
+      const jobId = jobIdRef.current;
+      if (jobId) {
+        jobIdRef.current = null;
+        void visualizer.cancel(jobId);
+      }
+    };
+  }, []);
 
   const selectImage = useCallback(async () => {
     const res = await visualizer.selectImage();

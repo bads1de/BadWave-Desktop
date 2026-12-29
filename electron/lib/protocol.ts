@@ -1,7 +1,68 @@
 import { CHANNELS } from "../channels";
-import { protocol } from "electron";
+import { app, protocol } from "electron";
+import * as path from "path";
+import { ELECTRON_STORE_KEYS } from "../constants";
+import store from "./store";
+import {
+  isFileAllowed,
+  isPathInsideAllowedDirectories,
+  isPathInsideDirectory,
+} from "./allowed-directories";
 import { serveLocalFile } from "./local-file-handler";
 import { sendToMainWindow } from "./window-manager";
+
+/**
+ * badwave:// プロトコルで配信を許可する正当パスかどうかを判定する。
+ * - offline_storage 配下
+ * - ビジュアライザーの previews 配下
+ * - セッション中にダイアログ選択されたディレクトリ配下
+ * - 再起動直後の保存済みライブラリディレクトリ配下
+ * - VISUALIZER_SELECT_IMAGE でユーザーが選択した単一画像
+ */
+export function isAllowedBadwaveFilePath(filePath: string): boolean {
+  if (isFileAllowed(filePath) || isPathInsideAllowedDirectories(filePath)) {
+    return true;
+  }
+
+  try {
+    const offlineDir = path.join(app.getPath("userData"), "offline_storage");
+    if (isPathInsideDirectory(filePath, offlineDir)) {
+      return true;
+    }
+  } catch {
+    // app path 未初期化時はスキップ
+  }
+
+  try {
+    const previewDir = path.join(
+      app.getPath("temp"),
+      "badwave-visualizer",
+      "previews",
+    );
+    if (isPathInsideDirectory(filePath, previewDir)) {
+      return true;
+    }
+  } catch {
+    // app path 未初期化時はスキップ
+  }
+
+  try {
+    const savedLibrary = store.get(ELECTRON_STORE_KEYS.MUSIC_LIBRARY) as
+      | { directoryPath?: unknown }
+      | undefined;
+    if (
+      typeof savedLibrary?.directoryPath === "string" &&
+      savedLibrary.directoryPath.length > 0 &&
+      isPathInsideDirectory(filePath, savedLibrary.directoryPath)
+    ) {
+      return true;
+    }
+  } catch {
+    // store 読込失敗時は許可しない
+  }
+
+  return false;
+}
 
 // カスタムプロトコルのスキームを登録（app ready前に呼び出す必要あり）
 export function registerSchemes() {
@@ -37,7 +98,9 @@ function registerBadwaveProtocol() {
 
     // ローカルファイルへのアクセス
     if (urlObj.hostname === "file") {
-      return await serveLocalFile(request, urlObj);
+      return await serveLocalFile(request, urlObj, {
+        isPathAllowed: isAllowedBadwaveFilePath,
+      });
     }
 
     // hostname が file 以外（badwave://C:/... 形式など）も拾う
@@ -46,7 +109,9 @@ function registerBadwaveProtocol() {
       urlObj.pathname &&
       urlObj.pathname !== "/auth/callback"
     ) {
-      return await serveLocalFile(request, urlObj);
+      return await serveLocalFile(request, urlObj, {
+        isPathAllowed: isAllowedBadwaveFilePath,
+      });
     }
 
     return new Response("Not Found", { status: 404 });

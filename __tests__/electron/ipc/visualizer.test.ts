@@ -627,6 +627,70 @@ describe("IPC: Visualizer", () => {
         code: "E_TIMEOUT",
       });
     });
+
+    it("passes maxBytes to downloadToFile during remote staging", async () => {
+      const child = createMockChild();
+      (spawn as jest.Mock).mockReturnValue(child);
+
+      const startPromise = invoke("visualizer:start", baseStartPayload);
+      await new Promise((r) => setTimeout(r, 0));
+      await new Promise((r) => setTimeout(r, 0));
+
+      expect(downloadToFile).toHaveBeenCalledWith(
+        "https://example.com/song.mp3",
+        expect.any(String),
+        expect.objectContaining({ maxBytes: expect.any(Number) }),
+      );
+      expect(downloadToFile).toHaveBeenCalledWith(
+        "https://example.com/cover.jpg",
+        expect.any(String),
+        expect.objectContaining({ maxBytes: expect.any(Number) }),
+      );
+
+      child.emit("close", 0);
+      await startPromise;
+    });
+
+    it("rejects unapproved imageOverridePath and allows path returned by selectImage", async () => {
+      const overridePath = "C:\\Images\\override.png";
+      (fs.existsSync as jest.Mock).mockImplementation((filePath: string) => {
+        const p = String(filePath);
+        return (
+          p.includes("python") ||
+          p.includes("music_visualizer") ||
+          p.includes("render.mp4") ||
+          p === overridePath
+        );
+      });
+
+      const rejected = await invoke("visualizer:start", {
+        ...baseStartPayload,
+        imageOverridePath: overridePath,
+      });
+      expect(rejected).toMatchObject({
+        success: false,
+        code: "E_IMAGE_NOT_FOUND",
+      });
+
+      (dialog.showOpenDialog as jest.Mock).mockResolvedValueOnce({
+        canceled: false,
+        filePaths: [overridePath],
+      });
+      const selected = await invoke("visualizer:select-image");
+      expect(selected).toMatchObject({ canceled: false, path: overridePath });
+
+      const child = createMockChild();
+      (spawn as jest.Mock).mockReturnValue(child);
+      const startPromise = invoke("visualizer:start", {
+        ...baseStartPayload,
+        imageOverridePath: overridePath,
+      });
+      await new Promise((r) => setTimeout(r, 0));
+      await new Promise((r) => setTimeout(r, 0));
+      child.emit("close", 0);
+      const allowed = await startPromise;
+      expect(allowed).toMatchObject({ success: true });
+    });
   });
 
   describe("cancel / openOutput / selectImage / cleanup", () => {
@@ -680,6 +744,18 @@ describe("IPC: Visualizer", () => {
       });
       expect(nonMp4Res).toMatchObject({ success: false });
       expect(shell.openPath).not.toHaveBeenCalled();
+
+      const outsideMp4Path = "C:\\Users\\test\\Desktop\\outside.mp4";
+      (fs.existsSync as jest.Mock).mockImplementation(
+        (p: string) => p === outsideMp4Path,
+      );
+      const outsideRes = await invoke("visualizer:open-output", {
+        outputPath: outsideMp4Path,
+        mode: "play",
+      });
+      expect(outsideRes).toMatchObject({ success: false });
+      expect(shell.openPath).not.toHaveBeenCalled();
+      expect(shell.showItemInFolder).not.toHaveBeenCalled();
     });
 
     it("selectImage returns selected path and badwave URL or canceled", async () => {

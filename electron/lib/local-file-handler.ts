@@ -9,6 +9,8 @@ export const MAX_OPEN_RANGE_CHUNK_SIZE = 2 * 1024 * 1024;
 export interface ServeLocalFileOptions {
   /** 終了位置未指定の Range リクエストの上限チャンクサイズ（テスト用上書き可） */
   maxOpenRangeChunkSize?: number;
+  /** 許可ディレクトリ・承認済みファイル判定コールバック（省略時は無制限・テスト用） */
+  isPathAllowed?: (filePath: string) => boolean;
 }
 
 const CORS_HEADERS: Record<string, string> = {
@@ -118,6 +120,11 @@ export async function serveLocalFile(
     // 拡張子チェック
     const ext = path.extname(filePath).toLowerCase();
     if (!ext || !MEDIA_MIME_TYPES[ext]) {
+      return new Response("Forbidden", { status: 403, headers: CORS_HEADERS });
+    }
+
+    // 許可ディレクトリ / 承認済みファイル制限（多層防御）
+    if (options?.isPathAllowed && !options.isPathAllowed(filePath)) {
       return new Response("Forbidden", { status: 403, headers: CORS_HEADERS });
     }
 

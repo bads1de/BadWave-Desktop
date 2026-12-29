@@ -21,6 +21,12 @@ import {
   visualizerPrepareSchema,
   visualizerStartSchema,
 } from "../lib/ipc-validate";
+import {
+  allowFile,
+  clearAllowedFiles,
+  isFileAllowed,
+  isPathInsideDirectory,
+} from "../lib/allowed-directories";
 import { assertAllowedMediaPath } from "../lib/path-guard";
 import { isLocalSongId, extractFilePathFromLocalId } from "../lib/song-id";
 import { downloadToFile } from "../lib/download";
@@ -72,6 +78,19 @@ interface ActiveJob {
 }
 
 let activeJob: ActiveJob | null = null;
+
+function resolveOutputDir(): string {
+  const settings = readSettings();
+  let baseOutputParent: string;
+  try {
+    baseOutputParent = app.getPath("downloads");
+  } catch {
+    baseOutputParent = app.getPath("videos");
+  }
+  return (
+    settings.outputDir || path.join(baseOutputParent, "BadWave Visualizer")
+  );
+}
 
 class VisualizerJobError extends Error {
   readonly code: string;
@@ -162,7 +181,10 @@ async function stageRemote(
     throw new VisualizerJobError(code, "http/https 以外のURLは使用できません。");
   }
   try {
-    await downloadToFile(url, destPath, { timeoutMs: REMOTE_TIMEOUT_MS });
+    await downloadToFile(url, destPath, {
+      timeoutMs: REMOTE_TIMEOUT_MS,
+      maxBytes,
+    });
     const stat = await fs.promises.stat(destPath);
     if (stat.size <= 0) {
       throw new Error("empty file");
@@ -365,15 +387,7 @@ async function moveOutputToLibrary(
   tempOutput: string,
   title: string,
 ): Promise<string> {
-  const settings = readSettings();
-  let baseOutputParent: string;
-  try {
-    baseOutputParent = app.getPath("downloads");
-  } catch {
-    baseOutputParent = app.getPath("videos");
-  }
-  const outputDir =
-    settings.outputDir || path.join(baseOutputParent, "BadWave Visualizer");
+  const outputDir = resolveOutputDir();
   await fs.promises.mkdir(outputDir, { recursive: true });
 
   const base = `${sanitizeFilename(title)}_visualizer_${timestamp()}`;
@@ -587,6 +601,12 @@ async function runVisualizerJob(
     let imagePath: string;
     if (request.imageOverridePath) {
       assertAllowedMediaPath(request.imageOverridePath);
+      if (!isFileAllowed(request.imageOverridePath)) {
+        throw new VisualizerJobError(
+          "E_IMAGE_NOT_FOUND",
+          "選択した画像は許可されていません。画像を選択し直してください。",
+        );
+      }
       if (!fs.existsSync(request.imageOverridePath)) {
         throw new VisualizerJobError(
           "E_IMAGE_NOT_FOUND",
@@ -991,6 +1011,9 @@ export function setupVisualizerHandlers(): void {
         if (path.extname(outputPath).toLowerCase() !== ".mp4") {
           return { success: false, error: "MP4ファイルのみ開けます。" };
         }
+        if (!isPathInsideDirectory(outputPath, resolveOutputDir())) {
+          return { success: false, error: "許可されていない出力パスです。" };
+        }
         if (!fs.existsSync(outputPath)) {
           return { success: false, error: "出力ファイルが見つかりません。" };
         }
@@ -1026,6 +1049,7 @@ export function setupVisualizerHandlers(): void {
       }
       const selected = result.filePaths[0];
       assertAllowedMediaPath(selected);
+      allowFile(selected);
       return {
         canceled: false,
         path: selected,
@@ -1044,6 +1068,7 @@ export function setupVisualizerHandlers(): void {
  * アプリ終了時などに実行中のビジュアライザープロセスを停止する。
  */
 export function cleanupVisualizerProcesses(): void {
+  clearAllowedFiles();
   const job = activeJob;
   if (job) {
     job.canceled = true;

@@ -251,6 +251,46 @@ describe("useVisualizer", () => {
     expect(result.current.result).toBeNull();
   });
 
+  it("cancels active job when isOpen becomes false or hook unmounts", async () => {
+    (visualizer.start as jest.Mock).mockReturnValueOnce(new Promise(() => {}));
+
+    const { result, rerender } = renderHook(
+      ({ isOpen }) => useVisualizer({ songId: "song-1", isOpen }),
+      { initialProps: { isOpen: true } },
+    );
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
+
+    act(() => {
+      result.current.setImageSize({ width: 800, height: 800 });
+    });
+    act(() => {
+      void result.current.start();
+    });
+    const closeJobId = (visualizer.start as jest.Mock).mock.calls[0][0].jobId;
+
+    rerender({ isOpen: false });
+    expect(visualizer.cancel).toHaveBeenCalledWith(closeJobId);
+
+    (visualizer.cancel as jest.Mock).mockClear();
+    (visualizer.start as jest.Mock).mockClear();
+    (visualizer.start as jest.Mock).mockReturnValueOnce(new Promise(() => {}));
+
+    const unmountCase = renderHook(() =>
+      useVisualizer({ songId: "song-1", isOpen: true }),
+    );
+    await waitFor(() => expect(unmountCase.result.current.isLoading).toBe(false));
+    act(() => {
+      unmountCase.result.current.setImageSize({ width: 800, height: 800 });
+    });
+    act(() => {
+      void unmountCase.result.current.start();
+    });
+    const unmountJobId = (visualizer.start as jest.Mock).mock.calls[0][0].jobId;
+
+    unmountCase.unmount();
+    expect(visualizer.cancel).toHaveBeenCalledWith(unmountJobId);
+  });
+
   it("keeps imageSize and crop references stable when setImageSize is called with equal dimensions", async () => {
     const { result } = renderHook(() =>
       useVisualizer({ songId: "song-1", isOpen: true }),
