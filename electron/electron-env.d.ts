@@ -139,6 +139,12 @@ export interface ElectronAPI {
     getPlaylistById: (id: string) => Promise<PlaylistForSync | null>;
     getSongsPaginated: (offset: number, limit: number) => Promise<SongForSync[]>;
     getSongsTotalCount: () => Promise<number>;
+    // DBの中身をダンプ（開発モード !app.isPackaged 時のみハンドラ登録）
+    debugDumpDb: () => Promise<{
+      liked: unknown[];
+      allSongs: unknown[];
+      joined: unknown[];
+    }>;
   };
 
   // 認証キャッシュ
@@ -157,7 +163,9 @@ export interface ElectronAPI {
 
   // Discord RPC
   discord: {
-    setActivity: (activity: DiscordActivity) => Promise<void>;
+    setActivity: (
+      activity: DiscordActivity,
+    ) => Promise<{ success: boolean; error?: string }>;
     clearActivity: () => Promise<void>;
   };
 

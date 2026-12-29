@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { visualizer } from "@/libs/electron";
+import { VISUALIZER_OUTPUT_FPS, VISUALIZER_OUTPUT_SIZE } from "@/constants";
 import {
   clampCropToImage,
   cropStateToValues,
@@ -15,8 +16,8 @@ import type {
 } from "@/types/local";
 
 const DEFAULT_OPTIONS: VisualizerOptions = {
-  size: 552,
-  fps: 24,
+  size: VISUALIZER_OUTPUT_SIZE,
+  fps: VISUALIZER_OUTPUT_FPS,
   durationSec: 30,
   crf: 18,
   useGpu: true,
@@ -164,7 +165,12 @@ export default function useVisualizer({
         setCrop(res.savedCrop ?? res.defaultCrop ?? defaultCrop());
         setOptionsState(
           res.savedOptions
-            ? { ...DEFAULT_OPTIONS, ...res.savedOptions, size: 552, fps: 24 }
+            ? {
+                ...DEFAULT_OPTIONS,
+                ...res.savedOptions,
+                size: VISUALIZER_OUTPUT_SIZE,
+                fps: VISUALIZER_OUTPUT_FPS,
+              }
             : DEFAULT_OPTIONS,
         );
         if (res.available === false) {

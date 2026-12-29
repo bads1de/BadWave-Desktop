@@ -38,6 +38,7 @@ jest.mock("electron", () => ({
   shell: {},
   app: {
     getAppPath: jest.fn(() => "/app"),
+    getVersion: jest.fn(() => "2.3.4"),
     isPackaged: true,
   },
   screen: {
@@ -183,5 +184,19 @@ describe("electron/lib/window-manager", () => {
     miniWin.emit("ready-to-show");
 
     expect(miniWin.show).toHaveBeenCalledTimes(1);
+  });
+
+  it("passes --app-version via additionalArguments for main and mini player windows", async () => {
+    const mainWin = (await createMainWindow()) as unknown as MockBrowserWindow;
+    const miniWin = (await createMiniPlayer()) as unknown as MockBrowserWindow;
+
+    expect(
+      (mainWin.options.webPreferences as Record<string, unknown>)
+        .additionalArguments,
+    ).toContain("--app-version=2.3.4");
+    expect(
+      (miniWin.options.webPreferences as Record<string, unknown>)
+        .additionalArguments,
+    ).toContain("--app-version=2.3.4");
   });
 });

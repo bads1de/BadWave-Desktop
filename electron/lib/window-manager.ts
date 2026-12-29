@@ -63,6 +63,12 @@ export const SECURE_WEB_PREFERENCES = {
   sandbox: true,
 } as const;
 
+function getAppVersionArgs(): string[] {
+  const version =
+    typeof app.getVersion === "function" ? app.getVersion() : "";
+  return version ? [`--app-version=${version}`] : [];
+}
+
 // メインウィンドウの取得
 export function getMainWindow(): BrowserWindow | null {
   return mainWindow;
@@ -146,6 +152,7 @@ export async function createMiniPlayer(): Promise<BrowserWindow> {
     webPreferences: {
       ...SECURE_WEB_PREFERENCES,
       preload: PRELOAD_PATH,
+      additionalArguments: getAppVersionArgs(),
       backgroundThrottling: true,
     },
   });
@@ -186,6 +193,7 @@ export async function createMainWindow() {
     webPreferences: {
       ...SECURE_WEB_PREFERENCES,
       preload: PRELOAD_PATH,
+      additionalArguments: getAppVersionArgs(),
       // =========================================================================
       // ✅ webSecurity: true（カスタムプロトコル方式に移行済み）
       // =========================================================================

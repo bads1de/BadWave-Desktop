@@ -1,6 +1,10 @@
 import { z } from "zod";
 import { LOCAL_SONG_ID_PREFIX } from "./song-id";
-import { RENDERER_ALLOWED_STORE_KEYS } from "../constants";
+import {
+  RENDERER_ALLOWED_STORE_KEYS,
+  VISUALIZER_OUTPUT_FPS,
+  VISUALIZER_OUTPUT_SIZE,
+} from "../constants";
 
 /**
  * 共通ZodスキーマとIPC入力検証ヘルパー
@@ -165,7 +169,7 @@ export const songDownloadPayloadSchema = z.object({
   image_path: externalUrlSchema
     .optional()
     .or(z.literal("")),
-  duration: z.number().int().nonnegative().optional(),
+  duration: z.number().finite().nonnegative().optional(),
   genre: z.string().max(100).optional(),
   lyrics: z.string().max(MAX_LYRICS_LENGTH).optional(),
   video_path: externalUrlSchema.optional(),
@@ -234,8 +238,8 @@ export const visualizerCropValuesSchema = z.object({
 });
 
 export const visualizerOptionsSchema = z.object({
-  size: z.literal(552),
-  fps: z.literal(24),
+  size: z.literal(VISUALIZER_OUTPUT_SIZE),
+  fps: z.literal(VISUALIZER_OUTPUT_FPS),
   durationSec: z.union([z.number().min(1).max(1800), z.null()]),
   crf: z.number().int().min(10).max(35),
   seed: z.number().int().min(0).max(2_147_483_647).optional(),

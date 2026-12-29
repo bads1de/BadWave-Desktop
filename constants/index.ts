@@ -9,6 +9,8 @@ export {
   SUPPORTED_IMAGE_EXTENSIONS,
   ALLOWED_MEDIA_EXTENSIONS,
   ELECTRON_STORE_KEYS,
+  VISUALIZER_OUTPUT_SIZE,
+  VISUALIZER_OUTPUT_FPS,
 } from "../electron/constants";
 
 // ※ 3環境（web / desktop / mobile）共通化候補の純粋定数群。

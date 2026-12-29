@@ -219,11 +219,23 @@ function validateChannel(
   return true;
 }
 
+const APP_VERSION_ARG_PREFIX = "--app-version=";
+
+function getAppVersion(): string {
+  const arg = process.argv.find((item) =>
+    item.startsWith(APP_VERSION_ARG_PREFIX),
+  );
+  if (arg) {
+    return arg.slice(APP_VERSION_ARG_PREFIX.length);
+  }
+  return process.env.npm_package_version || "";
+}
+
 // Electronの機能をウィンドウオブジェクトに安全に公開
 contextBridge.exposeInMainWorld("electron", {
   // アプリケーション情報
   appInfo: {
-    getVersion: () => process.env.npm_package_version,
+    getVersion: getAppVersion,
     isElectron: true,
     platform: process.platform,
   },
@@ -238,7 +250,7 @@ contextBridge.exposeInMainWorld("electron", {
   // 設定ストア操作
   store: {
     get: (key: string) => ipcRenderer.invoke(CHANNELS.GET_STORE_VALUE, key),
-    set: (key: string, value: string | number | boolean | null) =>
+    set: (key: string, value: unknown) =>
       ipcRenderer.invoke(CHANNELS.SET_STORE_VALUE, key, value),
   },
 

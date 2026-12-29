@@ -7,6 +7,7 @@ import {
   storeKeySchema,
   storeValueSchema,
   songDownloadPayloadSchema,
+  visualizerOptionsSchema,
   cachedUserSchema,
   likedSongInputSchema,
   playlistSongInputSchema,
@@ -264,6 +265,36 @@ describe("electron/lib/ipc-validate", () => {
           video_path: "ftp://example.com/video.mp4",
         }),
       ).toThrow();
+    });
+
+    it("should accept fractional non-negative duration matching DB real column", () => {
+      const result = songDownloadPayloadSchema.parse({
+        ...validPayload,
+        duration: 183.45,
+      });
+      expect(result.duration).toBe(183.45);
+      expect(() =>
+        songDownloadPayloadSchema.parse({ ...validPayload, duration: -1 }),
+      ).toThrow();
+      expect(() =>
+        songDownloadPayloadSchema.parse({
+          ...validPayload,
+          duration: Number.POSITIVE_INFINITY,
+        }),
+      ).toThrow();
+    });
+  });
+
+  describe("visualizerOptionsSchema", () => {
+    it("matches VISUALIZER_OUTPUT_SIZE and VISUALIZER_OUTPUT_FPS constants", () => {
+      const parsed = visualizerOptionsSchema.parse({
+        size: 552,
+        fps: 24,
+        durationSec: 30,
+        crf: 18,
+      });
+      expect(parsed.size).toBe(552);
+      expect(parsed.fps).toBe(24);
     });
   });
 
