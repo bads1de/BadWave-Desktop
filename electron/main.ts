@@ -1,6 +1,6 @@
 import { app, BrowserWindow, globalShortcut, session, shell } from "electron";
 import { loadEnvVariables, debugLog } from "./utils";
-import { getDb } from "./db/client";
+import { closeDb } from "./db/client";
 
 // モジュールのインポート
 import { registerProtocolHandlers, registerSchemes } from "./lib/protocol";
@@ -19,7 +19,7 @@ import { setupOfflineDownloadHandlers } from "./ipc/offline";
 import { setupSettingsHandlers } from "./ipc/settings";
 import { setupWindowHandlers } from "./ipc/window";
 import { setupDialogHandlers } from "./ipc/dialog";
-import { setupLibraryHandlers } from "./ipc/library";
+import { setupLibraryHandlers, flushPendingLibrarySaves } from "./ipc/library";
 import { setupDownloadHandlers as setupSystemDownloadHandlers } from "./ipc/download";
 import { setupSyncHandlers } from "./ipc/sync";
 import { setupQueryHandlers } from "./ipc/queries";
@@ -178,4 +178,10 @@ app.on("will-quit", () => {
   stopOAuthServer();
   cleanupTranscriptionProcesses();
   cleanupVisualizerProcesses();
+  flushPendingLibrarySaves();
+  try {
+    closeDb();
+  } catch (err) {
+    debugLog("SQLite close error:", err);
+  }
 });

@@ -5,6 +5,7 @@ import path from "path";
 import * as schema from "./schema";
 
 let dbInstance: ReturnType<typeof drizzle<typeof schema>> | null = null;
+let sqliteInstance: Database.Database | null = null;
 
 export const getDb = () => {
   if (dbInstance) return dbInstance;
@@ -30,6 +31,26 @@ export const getDb = () => {
   sqlite.pragma("synchronous = NORMAL");
 
   // Drizzleの初期化
+  sqliteInstance = sqlite;
   dbInstance = drizzle(sqlite, { schema });
   return dbInstance;
+};
+
+/**
+ * 保持中の SQLite 接続を閉じ、キャッシュ済みインスタンスをリセットする（べき等）。
+ */
+export const closeDb = (): void => {
+  if (!sqliteInstance) {
+    dbInstance = null;
+    return;
+  }
+
+  try {
+    if (sqliteInstance.open !== false) {
+      sqliteInstance.close();
+    }
+  } finally {
+    sqliteInstance = null;
+    dbInstance = null;
+  }
 };

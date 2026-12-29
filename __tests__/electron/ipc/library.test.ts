@@ -65,6 +65,7 @@ jest.mock("@/electron/lib/window-manager", () => ({
 describe("IPC: Library", () => {
   let handlers: Record<string, Function> = {};
   let allowDirectory!: (directoryPath: string) => void;
+  let flushPendingLibrarySaves!: () => void;
 
   beforeEach(() => {
     jest.clearAllMocks();
@@ -75,8 +76,9 @@ describe("IPC: Library", () => {
     
     jest.isolateModules(() => {
         ({ allowDirectory } = require("@/electron/lib/allowed-directories"));
-        const { setupLibraryHandlers } = require("@/electron/ipc/library");
-        setupLibraryHandlers();
+        const libraryModule = require("@/electron/ipc/library");
+        flushPendingLibrarySaves = libraryModule.flushPendingLibrarySaves;
+        libraryModule.setupLibraryHandlers();
     });
   });
 
@@ -327,6 +329,191 @@ describe("IPC: Library", () => {
 
       expect(result.error).toBeDefined();
       expect(mm.parseFile).not.toHaveBeenCalled();
+    });
+
+    it("flushes pending metadata updates immediately via flushPendingLibrarySaves without mutating cached object", async () => {
+      jest.useFakeTimers();
+      try {
+        const filePath = "/music/song1.mp3";
+        const originalLibrary = {
+          directoryPath: "/music",
+          files: {
+            [filePath]: { lastModified: 1000 },
+          },
+        };
+        allowDirectory("/music");
+        (fs.promises.stat as jest.Mock).mockResolvedValue({ mtimeMs: 1000 });
+        mockStore.get.mockReturnValue(originalLibrary);
+        (mm.parseFile as jest.Mock).mockResolvedValue({
+          common: { title: "Flushed Song" },
+          format: { duration: 120 },
+        });
+
+        await invoke("handle-get-mp3-metadata", filePath);
+        expect(mockStore.set).not.toHaveBeenCalled();
+
+        flushPendingLibrarySaves();
+
+        expect(mockStore.set).toHaveBeenCalledTimes(1);
+        expect(mockStore.set).toHaveBeenCalledWith(
+          "music_library",
+          expect.objectContaining({
+            files: expect.objectContaining({
+              [filePath]: expect.objectContaining({
+                metadata: {
+                  common: { title: "Flushed Song" },
+                  format: { duration: 120 },
+                },
+                lastModified: 1000,
+              }),
+            }),
+          }),
+        );
+        expect(originalLibrary.files[filePath]).toEqual({ lastModified: 1000 });
+
+        // flush 済みのため、タイマー経過後も再保存されない
+        jest.advanceTimersByTime(1000);
+        expect(mockStore.set).toHaveBeenCalledTimes(1);
+      } finally {
+        jest.useRealTimers();
+      }
+    });
+
+    it("drops stale pending updates for removed or switched-directory files when scan saves library", async () => {
+      jest.useFakeTimers();
+      try {
+        const oldFile = "/music/song1.mp3";
+        const newFile = "/other-music/song2.mp3";
+        allowDirectory("/music");
+        allowDirectory("/other-music");
+        (fs.promises.stat as jest.Mock).mockResolvedValue({ mtimeMs: 1000 });
+        mockStore.get.mockReturnValue({
+          directoryPath: "/music",
+          files: {
+            [oldFile]: { lastModified: 1000 },
+          },
+        });
+        (mm.parseFile as jest.Mock).mockResolvedValue({
+          common: { title: "Old Song" },
+        });
+
+        await invoke("handle-get-mp3-metadata", oldFile);
+
+        (fs.promises.readdir as jest.Mock).mockResolvedValue([
+          { name: "song2.mp3", isDirectory: () => false, isFile: () => true },
+        ]);
+        await invoke("handle-scan-mp3-files", "/other-music");
+
+        const getMusicLibraryCalls = () =>
+          mockStore.set.mock.calls.filter(([key]) => key === "music_library");
+
+        expect(getMusicLibraryCalls()).toHaveLength(1);
+        expect(mockStore.set).toHaveBeenCalledWith("music_library", {
+          directoryPath: "/other-music",
+          files: {
+            [newFile]: { lastModified: 1000 },
+          },
+        });
+
+        // 古いディレクトリの保留更新が後追いで上書きしないこと
+        jest.advanceTimersByTime(1000);
+        expect(getMusicLibraryCalls()).toHaveLength(1);
+      } finally {
+        jest.useRealTimers();
+      }
+    });
+
+    it("merges matching pending metadata into scan result and avoids lost updates", async () => {
+      jest.useFakeTimers();
+      try {
+        const filePath = "/music/song1.mp3";
+        allowDirectory("/music");
+        (fs.promises.stat as jest.Mock).mockResolvedValue({ mtimeMs: 1000 });
+        mockStore.get.mockReturnValue({
+          directoryPath: "/music",
+          files: {
+            [filePath]: { lastModified: 1000 },
+          },
+        });
+        (mm.parseFile as jest.Mock).mockResolvedValue({
+          common: { title: "Fresh Metadata" },
+        });
+
+        await invoke("handle-get-mp3-metadata", filePath);
+
+        (fs.promises.readdir as jest.Mock).mockResolvedValue([
+          { name: "song1.mp3", isDirectory: () => false, isFile: () => true },
+        ]);
+        await invoke("handle-scan-mp3-files", "/music");
+
+        expect(mockStore.set).toHaveBeenCalledWith("music_library", {
+          directoryPath: "/music",
+          files: {
+            [filePath]: {
+              lastModified: 1000,
+              metadata: { common: { title: "Fresh Metadata" } },
+            },
+          },
+        });
+
+        const librarySaveCountAfterScan = mockStore.set.mock.calls.filter(
+          ([key]) => key === "music_library",
+        ).length;
+        expect(librarySaveCountAfterScan).toBe(1);
+
+        jest.advanceTimersByTime(1000);
+        expect(
+          mockStore.set.mock.calls.filter(([key]) => key === "music_library"),
+        ).toHaveLength(1);
+      } finally {
+        jest.useRealTimers();
+      }
+    });
+
+    it("discards pending update for the same file and avoids mutating cached object on metadata error", async () => {
+      jest.useFakeTimers();
+      try {
+        const filePath = "/music/song1.mp3";
+        const originalLibrary = {
+          directoryPath: "/music",
+          files: {
+            [filePath]: { lastModified: 1000 },
+          },
+        };
+        allowDirectory("/music");
+        mockStore.get.mockReturnValue(originalLibrary);
+
+        // 1 回目は成功して保留キューへ
+        (fs.promises.stat as jest.Mock).mockResolvedValueOnce({ mtimeMs: 1000 });
+        (mm.parseFile as jest.Mock).mockResolvedValueOnce({
+          common: { title: "Before Error" },
+        });
+        await invoke("handle-get-mp3-metadata", filePath);
+
+        // 2 回目は失敗
+        (fs.promises.stat as jest.Mock).mockResolvedValueOnce({ mtimeMs: 2000 });
+        (mm.parseFile as jest.Mock).mockRejectedValueOnce(new Error("Corrupt MP3"));
+        const result = await invoke("handle-get-mp3-metadata", filePath);
+
+        expect(result.error).toBe("Corrupt MP3");
+        expect(originalLibrary.files[filePath]).toEqual({ lastModified: 1000 });
+        expect(mockStore.set).toHaveBeenCalledWith("music_library", {
+          directoryPath: "/music",
+          files: {
+            [filePath]: {
+              lastModified: 1000,
+              error: "Corrupt MP3",
+            },
+          },
+        });
+
+        // 古い成功保留がエラーを上書きしないこと
+        mockStore.set.mockClear();
+        jest.advanceTimersByTime(1000);
+        expect(mockStore.set).not.toHaveBeenCalled();
+      } finally {
+        jest.useRealTimers();
+      }
     });
   });
 });

@@ -33,6 +33,87 @@ function isSupportedAudioFile(fileName: string): boolean {
 const MUSIC_LIBRARY_KEY = ELECTRON_STORE_KEYS.MUSIC_LIBRARY;
 const MUSIC_LIBRARY_LAST_SCAN_KEY = ELECTRON_STORE_KEYS.MUSIC_LIBRARY_LAST_SCAN;
 
+type PendingMetadataUpdate = {
+  metadata: FileMetadata;
+  lastModified: number;
+};
+
+const pendingMetadataUpdates: Map<string, PendingMetadataUpdate> = new Map();
+let saveTimeout: NodeJS.Timeout | null = null;
+
+const getSavedLibrary = (): MusicLibrary | undefined =>
+  store.get(MUSIC_LIBRARY_KEY) as MusicLibrary | undefined;
+
+const clearSaveTimeout = (): void => {
+  if (saveTimeout) {
+    clearTimeout(saveTimeout);
+    saveTimeout = null;
+  }
+};
+
+/**
+ * 保留中のメタデータ更新を即時ストアへ反映する（アプリ終了時フラッシュ用）。
+ * 返却済みストアオブジェクトは破壊変更せず、別ディレクトリの古い更新は混入させない。
+ */
+export function flushPendingLibrarySaves(): void {
+  clearSaveTimeout();
+
+  if (pendingMetadataUpdates.size === 0) {
+    return;
+  }
+
+  try {
+    const savedLibrary = getSavedLibrary();
+    if (savedLibrary) {
+      const nextFiles: MusicLibrary["files"] = { ...savedLibrary.files };
+      let updatedCount = 0;
+
+      pendingMetadataUpdates.forEach((update, filePath) => {
+        const hasExistingEntry = Object.prototype.hasOwnProperty.call(
+          nextFiles,
+          filePath,
+        );
+        const belongsToSavedDir = savedLibrary.directoryPath
+          ? isPathInsideDirectory(filePath, savedLibrary.directoryPath)
+          : false;
+
+        if (!hasExistingEntry && !belongsToSavedDir) {
+          return;
+        }
+
+        const existing = nextFiles[filePath];
+        const nextEntry = {
+          ...existing,
+          metadata: update.metadata,
+          lastModified: update.lastModified,
+        };
+        delete nextEntry.error;
+        nextFiles[filePath] = nextEntry;
+        updatedCount += 1;
+      });
+
+      if (updatedCount > 0) {
+        store.set(MUSIC_LIBRARY_KEY, {
+          ...savedLibrary,
+          files: nextFiles,
+        });
+        debugLog(`[Store] メタデータを保存: ${updatedCount}件`);
+      }
+    }
+  } catch (error: unknown) {
+    debugLog("[Error] 保留中のライブラリ保存に失敗:", error);
+  } finally {
+    pendingMetadataUpdates.clear();
+  }
+}
+
+const debouncedSaveLibrary = (): void => {
+  clearSaveTimeout();
+  saveTimeout = setTimeout(() => {
+    flushPendingLibrarySaves();
+  }, 1000); // 1秒間の遅延でバッチ保存
+};
+
 /**
  * スキャン進捗をフロントエンドに送信するヘルパー関数
  */
@@ -41,9 +122,6 @@ function sendScanProgress(progress: ScanProgress) {
 }
 
 export function setupLibraryHandlers() {
-  /** 保存済みの音楽ライブラリを取得する */
-  const getSavedLibrary = (): MusicLibrary | undefined =>
-    store.get(MUSIC_LIBRARY_KEY) as MusicLibrary | undefined;
 
   // 指定されたフォルダ内のMP3ファイルをスキャン（永続化対応版）
   ipcMain.handle(
@@ -91,8 +169,28 @@ export function setupLibraryHandlers() {
           onProgress: sendScanProgress,
         });
 
+        // スキャン中に到着した同一ファイル・同一更新日時の保留メタデータだけマージし、
+        // 古いディレクトリや削除済み・再変更済みファイルの保留更新は破棄する
+        const nextFiles: MusicLibrary["files"] = { ...result.currentLibrary.files };
+        pendingMetadataUpdates.forEach((update, filePath) => {
+          const scannedEntry = nextFiles[filePath];
+          if (scannedEntry && scannedEntry.lastModified === update.lastModified) {
+            const mergedEntry = {
+              ...scannedEntry,
+              metadata: update.metadata,
+            };
+            delete mergedEntry.error;
+            nextFiles[filePath] = mergedEntry;
+          }
+        });
+        clearSaveTimeout();
+        pendingMetadataUpdates.clear();
+
         // スキャン結果をストアに保存
-        store.set(MUSIC_LIBRARY_KEY, result.currentLibrary);
+        store.set(MUSIC_LIBRARY_KEY, {
+          ...result.currentLibrary,
+          files: nextFiles,
+        });
         store.set(MUSIC_LIBRARY_LAST_SCAN_KEY, new Date().toISOString());
 
         debugLog(
@@ -197,41 +295,6 @@ export function setupLibraryHandlers() {
   // MP3ファイルのメタデータを取得
   // 注意: このハンドラーは個別のファイルに対して呼ばれるため、
   // ストアへの書き込みは遅延させてバッチ処理する
-  const pendingMetadataUpdates: Map<
-    string,
-    { metadata: FileMetadata; lastModified: number }
-  > = new Map();
-  let saveTimeout: NodeJS.Timeout | null = null;
-
-  const debouncedSaveLibrary = () => {
-    if (saveTimeout) {
-      clearTimeout(saveTimeout);
-    }
-    saveTimeout = setTimeout(() => {
-      if (pendingMetadataUpdates.size > 0) {
-        const savedLibrary = getSavedLibrary();
-        if (savedLibrary) {
-          pendingMetadataUpdates.forEach((update, filePath) => {
-            if (!savedLibrary.files[filePath]) {
-              savedLibrary.files[filePath] = {
-                lastModified: update.lastModified,
-              };
-            }
-            savedLibrary.files[filePath].metadata = update.metadata;
-            savedLibrary.files[filePath].lastModified = update.lastModified;
-            delete savedLibrary.files[filePath].error;
-          });
-          store.set(MUSIC_LIBRARY_KEY, savedLibrary);
-          debugLog(
-            `[Store] メタデータを保存: ${pendingMetadataUpdates.size}件`
-          );
-        }
-        pendingMetadataUpdates.clear();
-      }
-      saveTimeout = null;
-    }, 1000); // 1秒間の遅延でバッチ保存
-  };
-
   ipcMain.handle(CHANNELS.GET_MP3_METADATA, async (_, rawFilePath: string) => {
     // パストラバーサル対策: 絶対パスのみ許可、長さ制限
     const filePath = validateInput(
@@ -297,11 +360,25 @@ export function setupLibraryHandlers() {
       debugLog(`[Error] メタデータの取得に失敗: ${filePath}`, error);
       const message = getErrorMessage(error);
 
-      // エラー情報をライブラリデータに保存
+      // 同一ファイルの古い成功保留が後追いでエラーを上書きしないよう破棄する
+      pendingMetadataUpdates.delete(filePath);
+      if (pendingMetadataUpdates.size === 0) {
+        clearSaveTimeout();
+      }
+
+      // エラー情報をライブラリデータに保存（元オブジェクトは破壊変更しない）
       const savedLibrary = getSavedLibrary();
       if (savedLibrary && savedLibrary.files[filePath]) {
-        savedLibrary.files[filePath].error = message;
-        store.set(MUSIC_LIBRARY_KEY, savedLibrary);
+        store.set(MUSIC_LIBRARY_KEY, {
+          ...savedLibrary,
+          files: {
+            ...savedLibrary.files,
+            [filePath]: {
+              ...savedLibrary.files[filePath],
+              error: message,
+            },
+          },
+        });
       }
 
       return { error: message };
