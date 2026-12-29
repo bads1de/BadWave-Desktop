@@ -1,4 +1,4 @@
-import { toLocalPath, loadEnvVariables, isDev, debugLog, mapDbSongToResponse } from "@/electron/utils";
+import { toLocalPath, loadEnvVariables, isDev, debugLog, mapDbSongToResponse, normalizeId } from "@/electron/utils";
 import { app } from "electron";
 import * as fs from "fs";
 import * as path from "path";
@@ -66,6 +66,32 @@ describe("electron/utils", () => {
       expect(response.user_id).toBe("user-1");
       expect(response.is_downloaded).toBe(true);
       expect(response.song_path).toBe("orig-song");
+    });
+  });
+
+  describe("normalizeId", () => {
+    it("should return empty string for null or undefined", () => {
+      expect(normalizeId(null)).toBe("");
+      expect(normalizeId(undefined)).toBe("");
+    });
+
+    it("should convert integer numbers and numeric strings to strings", () => {
+      expect(normalizeId(123)).toBe("123");
+      expect(normalizeId("123")).toBe("123");
+    });
+
+    it("should strip trailing .0 from float-like integer IDs", () => {
+      expect(normalizeId(123.0)).toBe("123");
+      expect(normalizeId("123.0")).toBe("123");
+      expect(normalizeId("123.00")).toBe("123");
+    });
+
+    it("should preserve dots in non-.0 IDs", () => {
+      expect(normalizeId("abc.def")).toBe("abc.def");
+      expect(normalizeId("v1.2.3")).toBe("v1.2.3");
+      expect(normalizeId("user.0")).toBe("user.0");
+      expect(normalizeId("12.34")).toBe("12.34");
+      expect(normalizeId(12.34)).toBe("12.34");
     });
   });
 });

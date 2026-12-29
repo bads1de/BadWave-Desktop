@@ -75,7 +75,11 @@ export const setupDiscordHandlers = () => {
   // クリア
   ipcMain.handle(CHANNELS.DISCORD_CLEAR_ACTIVITY, async () => {
     if (rpc) {
-      await rpc.clearActivity();
+      try {
+        await rpc.clearActivity();
+      } catch (error) {
+        console.error("Failed to clear activity:", error);
+      }
     }
   });
 

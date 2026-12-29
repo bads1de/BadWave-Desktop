@@ -265,9 +265,11 @@ const LocalPage = () => {
                   {scanProgress.message}
                 </span>
               </div>
-              <span className="text-theme-500/40 text-[10px] font-mono">
-                {Math.round((scanProgress.current / scanProgress.total) * 100)}%
-              </span>
+              {scanProgress.total > 0 && (
+                <span className="text-theme-500/40 text-[10px] font-mono">
+                  {Math.round((scanProgress.current / scanProgress.total) * 100)}%
+                </span>
+              )}
             </div>
 
             {/* プログレスバー */}

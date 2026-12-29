@@ -118,5 +118,27 @@ describe("electron/ipc/discord", () => {
 
       expect(result).toBeUndefined();
     });
+
+    it("should catch and log error when clearActivity rejects", async () => {
+      const consoleErrorSpy = jest
+        .spyOn(console, "error")
+        .mockImplementation(() => {});
+      const rpcError = new Error("Clear activity failed");
+      mockClient.login.mockImplementation(async () => {
+        if (readyCallback) readyCallback();
+      });
+      mockClient.clearActivity.mockRejectedValue(rpcError);
+
+      setupDiscordHandlers();
+
+      const result = await invoke("discord:clear-activity");
+
+      expect(result).toBeUndefined();
+      expect(consoleErrorSpy).toHaveBeenCalledWith(
+        "Failed to clear activity:",
+        rpcError,
+      );
+      consoleErrorSpy.mockRestore();
+    });
   });
 });

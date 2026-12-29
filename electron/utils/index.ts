@@ -65,7 +65,7 @@ export function loadEnvVariables(): boolean {
 export function normalizeId(id: string | number | null | undefined): string {
   if (id === null || id === undefined) return "";
   const s = String(id);
-  return s.includes(".") ? s.split(".")[0] : s;
+  return /^\d+\.0+$/.test(s) ? s.split(".")[0] : s;
 }
 
 /**

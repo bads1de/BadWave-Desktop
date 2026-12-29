@@ -10,6 +10,7 @@ import {
 } from "@jest/globals";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import LocalPage from "@/app/local/page";
+import * as useGetLocalFilesModule from "@/hooks/data/useGetLocalFiles";
 
 // モックの設定
 jest.mock("next/navigation", () => ({
@@ -68,6 +69,19 @@ describe("LocalPage", () => {
   beforeEach(() => {
     // モックをリセット
     jest.clearAllMocks();
+    Object.defineProperty(window, "matchMedia", {
+      writable: true,
+      value: jest.fn().mockImplementation((query: unknown) => ({
+        matches: false,
+        media: String(query),
+        onchange: null,
+        addListener: jest.fn(),
+        removeListener: jest.fn(),
+        addEventListener: jest.fn(),
+        removeEventListener: jest.fn(),
+        dispatchEvent: jest.fn(),
+      })),
+    });
   });
 
   afterEach(() => {
@@ -157,5 +171,90 @@ describe("LocalPage", () => {
 
     // フォルダ選択ボタンが表示されることを確認
     expect(screen.getByText("MOUNT_DIRECTORY")).toBeInTheDocument();
+  });
+
+  it("スキャン進捗のtotalが0のときはNaN%を表示しない", async () => {
+    mockInvoke.mockImplementation((channel) => {
+      if (channel === "handle-get-saved-music-library") {
+        return Promise.resolve({ exists: false });
+      }
+      return Promise.resolve({});
+    });
+
+    const spy = jest.spyOn(useGetLocalFilesModule, "default").mockReturnValue({
+      files: [],
+      isLoading: true,
+      error: null,
+      scanInfo: null,
+      scanProgress: {
+        phase: "scanning",
+        current: 0,
+        total: 0,
+        message: "ファイルを検索中...",
+      },
+      fromCache: false,
+      refetch: jest.fn() as never,
+      forceRescan: jest.fn(async () => {}),
+    });
+
+    const Wrapper = createWrapper();
+
+    try {
+      await act(async () => {
+        render(
+          <Wrapper>
+            <LocalPage />
+          </Wrapper>
+        );
+      });
+
+      expect(screen.getByText("ファイルを検索中...")).toBeInTheDocument();
+      expect(screen.queryByText("NaN%")).not.toBeInTheDocument();
+      expect(screen.queryByText(/%/)).not.toBeInTheDocument();
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
+  it("スキャン進捗のtotalが正のときは進捗率%を表示する", async () => {
+    mockInvoke.mockImplementation((channel) => {
+      if (channel === "handle-get-saved-music-library") {
+        return Promise.resolve({ exists: false });
+      }
+      return Promise.resolve({});
+    });
+
+    const spy = jest.spyOn(useGetLocalFilesModule, "default").mockReturnValue({
+      files: [],
+      isLoading: true,
+      error: null,
+      scanInfo: null,
+      scanProgress: {
+        phase: "analyzing",
+        current: 1,
+        total: 2,
+        currentFile: "song1.mp3",
+        message: "ファイルを分析中... (1/2)",
+      },
+      fromCache: false,
+      refetch: jest.fn() as never,
+      forceRescan: jest.fn(async () => {}),
+    });
+
+    const Wrapper = createWrapper();
+
+    try {
+      await act(async () => {
+        render(
+          <Wrapper>
+            <LocalPage />
+          </Wrapper>
+        );
+      });
+
+      expect(screen.getByText("50%")).toBeInTheDocument();
+    } finally {
+      spy.mockRestore();
+    }
   });
 });
