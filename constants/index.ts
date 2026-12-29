@@ -73,9 +73,9 @@ export const CACHED_QUERIES = {
 /**
  * TanStack Query のキャッシュ設定
  *
- * networkMode: "offlineFirst" は TanStackProvider で設定されています。
- * これにより、オフライン時はまずキャッシュから表示し、
- * ネットワークリクエストが失敗した場合は retry を pause します。
+ * TanStackProvider では queries に networkMode: "offlineFirst"、
+ * オンライン必須仕様の mutations に networkMode: "online" を設定しています。
+ * PersistQueryClientProvider の maxAge も gcTime に揃えています。
  */
 export const CACHE_CONFIG = {
   staleTime: 1000 * 60 * 10, // 10分間

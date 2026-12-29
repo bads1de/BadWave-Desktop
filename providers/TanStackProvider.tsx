@@ -35,6 +35,8 @@ interface Props {
   children: React.ReactNode;
 }
 
+export const QUERY_CACHE_BUSTER = "1";
+
 // 一度だけ実行するフラグ
 let isManagersSetup = false;
 
@@ -52,8 +54,9 @@ const TanStackProvider = ({ children }: Props) => {
             networkMode: "offlineFirst",
           },
           mutations: {
-            // オフライン時は mutation を pause し、オンライン復帰時に再開
-            networkMode: "offlineFirst",
+            // 変更系フックはオンライン必須仕様（if (!isOnline) throw）であり、
+            // setMutationDefaults / shouldDehydrateMutation も未実装のため online に統一する。
+            networkMode: "online",
           },
         },
       })
@@ -111,6 +114,9 @@ const TanStackProvider = ({ children }: Props) => {
       client={queryClient}
       persistOptions={{
         persister,
+        // gcTime より長い maxAge は想定外の早期破棄・不整合を生むため一致させる
+        maxAge: CACHE_CONFIG.gcTime,
+        buster: QUERY_CACHE_BUSTER,
         dehydrateOptions: {
           shouldDehydrateQuery: (query) => {
             if (!defaultShouldDehydrateQuery(query)) return false;

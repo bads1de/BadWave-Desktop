@@ -4,14 +4,32 @@
  * オフライン対応: Electron環境ではローカルにキャッシュされたユーザー情報を使用
  */
 
-import React, { useEffect, useState, useMemo, createContext, useContext } from "react";
+import React, {
+  useEffect,
+  useRef,
+  useState,
+  useMemo,
+  createContext,
+  useContext,
+} from "react";
 import { UserDetails } from "@/types";
 import { User, Session } from "@supabase/supabase-js";
 import { createClient } from "@/libs/supabase/client";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { CACHE_CONFIG, CACHED_QUERIES, TABLES } from "@/constants";
 import { electronAPI } from "@/libs/electron/index";
 import { useNetworkStatus } from "@/hooks/utils/useNetworkStatus";
+
+const USER_QUERY_KEYS = [
+  CACHED_QUERIES.userDetails,
+  CACHED_QUERIES.likedSongs,
+  CACHED_QUERIES.likeStatus,
+  CACHED_QUERIES.playlists,
+  CACHED_QUERIES.playlistSongStatus,
+  CACHED_QUERIES.getTopSongs,
+  CACHED_QUERIES.userStats,
+  CACHED_QUERIES.recommendations,
+] as const;
 
 type UserContextType = {
   accessToken: string | null;
@@ -30,6 +48,9 @@ export interface Props {
 
 export const MyUserContextProvider = (props: Props) => {
   const [supabase] = useState(() => createClient());
+  const queryClient = useQueryClient();
+  // isOnline / isInitialized 変更で useEffect が再実行されても直前のユーザーIDを保持する
+  const lastUserIdRef = useRef<string | null>(null);
   const [session, setSession] = useState<Session | null>(null);
   const [user, setUser] = useState<User | null>(null);
   const [isSessionLoading, setIsSessionLoading] = useState(true);
@@ -49,6 +70,7 @@ export const MyUserContextProvider = (props: Props) => {
           const cachedUser = await electronAPI.auth.getCachedUser();
           if (cancelled) return;
           if (cachedUser) {
+            lastUserIdRef.current = cachedUser.id;
             const partialUser = {
               id: cachedUser.id,
               email: cachedUser.email,
@@ -69,6 +91,7 @@ export const MyUserContextProvider = (props: Props) => {
           const { data } = await supabase.auth.getSession();
           if (cancelled) return;
           const session = data.session;
+          lastUserIdRef.current = session?.user?.id ?? null;
           setSession(session);
           setUser(session?.user ?? null);
 
@@ -101,6 +124,20 @@ export const MyUserContextProvider = (props: Props) => {
       data: { subscription },
     } = supabase.auth.onAuthStateChange((_event, session) => {
       if (cancelled) return;
+      const nextUserId = session?.user?.id ?? null;
+      const isAccountSwitch =
+        lastUserIdRef.current !== null &&
+        nextUserId !== null &&
+        lastUserIdRef.current !== nextUserId;
+
+      if (_event === "SIGNED_OUT" || isAccountSwitch) {
+        for (const key of USER_QUERY_KEYS) {
+          void queryClient.cancelQueries({ queryKey: [key] });
+          queryClient.removeQueries({ queryKey: [key] });
+        }
+      }
+
+      lastUserIdRef.current = nextUserId;
       setSession(session);
       setUser(session?.user ?? null);
 
@@ -122,7 +159,7 @@ export const MyUserContextProvider = (props: Props) => {
       cancelled = true;
       subscription.unsubscribe();
     };
-  }, [supabase, isOnline, isInitialized]);
+  }, [supabase, queryClient, isOnline, isInitialized]);
 
   /**
    * ユーザー詳細情報をデータベースから取得するクエリ

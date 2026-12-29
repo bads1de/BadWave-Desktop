@@ -8,15 +8,32 @@ import { createClient } from "@/libs/supabase/client";
 import { electronAPI } from "@/libs/electron/index";
 import { useNetworkStatus } from "@/hooks/utils/useNetworkStatus";
 
+const mockCancelQueries = jest.fn();
+const mockRemoveQueries = jest.fn();
+const mockQueryClient = {
+  cancelQueries: mockCancelQueries,
+  removeQueries: mockRemoveQueries,
+};
+
 jest.mock("@/libs/supabase/client");
 jest.mock("@/libs/electron/index");
 jest.mock("@/hooks/utils/useNetworkStatus");
 jest.mock("@tanstack/react-query", () => ({
   useQuery: jest.fn().mockReturnValue({ data: null, isLoading: false }),
+  useQueryClient: () => mockQueryClient,
 }));
 jest.mock("@/constants", () => ({
   CACHE_CONFIG: { staleTime: 60000, gcTime: 300000 },
-  CACHED_QUERIES: { userDetails: "user-details" },
+  CACHED_QUERIES: {
+    userDetails: "user-details",
+    likedSongs: "likedSongs",
+    likeStatus: "likeStatus",
+    playlists: "playlists",
+    playlistSongStatus: "playlistSongStatus",
+    getTopSongs: "getTopSongs",
+    userStats: "userStats",
+    recommendations: "recommendations",
+  },
   TABLES: { USERS: "users" },
 }));
 
@@ -122,6 +139,54 @@ describe("useUser", () => {
       authCb?.("SIGNED_OUT", null);
     });
     expect(clearSpy).toHaveBeenCalledTimes(1);
+    expect(mockCancelQueries).toHaveBeenCalledWith({
+      queryKey: ["user-details"],
+    });
+    expect(mockRemoveQueries).toHaveBeenCalledWith({
+      queryKey: ["playlists"],
+    });
+    expect(mockRemoveQueries).toHaveBeenCalledWith({
+      queryKey: ["recommendations"],
+    });
+  });
+
+  it("SIGNED_OUT を挟まないアカウント切替時にもユーザー固有キャッシュを削除する", async () => {
+    let authCb: ((event: string, session: any) => void) | undefined;
+    mockSupabase.auth.onAuthStateChange.mockImplementation((cb) => {
+      authCb = cb;
+      return mockAuthStateChange;
+    });
+    mockSupabase.auth.getSession.mockResolvedValue({
+      data: {
+        session: {
+          user: { id: "user-1", email: "user1@test.com" },
+          access_token: "token-1",
+        },
+      },
+    });
+
+    const wrapper = ({ children }: { children: React.ReactNode }) => (
+      <MyUserContextProvider>{children}</MyUserContextProvider>
+    );
+    const { result } = renderHook(() => useUser(), { wrapper });
+    await waitFor(() => expect(result.current.user?.id).toBe("user-1"));
+
+    act(() => {
+      authCb?.("SIGNED_IN", {
+        user: { id: "user-2", email: "user2@test.com" },
+        access_token: "token-2",
+      });
+    });
+
+    expect(mockCancelQueries).toHaveBeenCalledWith({
+      queryKey: ["user-details"],
+    });
+    expect(mockRemoveQueries).toHaveBeenCalledWith({
+      queryKey: ["likedSongs"],
+    });
+    expect(mockRemoveQueries).toHaveBeenCalledWith({
+      queryKey: ["recommendations"],
+    });
   });
 
   it("should restore cached user in Electron environment", async () => {

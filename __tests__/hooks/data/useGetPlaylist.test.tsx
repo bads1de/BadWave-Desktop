@@ -147,6 +147,26 @@ describe("useGetPlaylist", () => {
       consoleSpy.mockRestore();
     });
 
+    it("Supabase が data: null と error を返した場合にエラーをスローする", async () => {
+      const consoleSpy = jest.spyOn(console, "error").mockImplementation();
+      mockSingle.mockResolvedValue({
+        data: null,
+        error: { message: "Database error" },
+      });
+
+      const { result } = renderHook(() => useGetPlaylist("p1"), {
+        wrapper: createWrapper(),
+      });
+
+      await waitFor(() => {
+        expect(result.current.isLoading).toBe(false);
+      });
+
+      expect(result.current.error).toBeInstanceOf(Error);
+      expect(result.current.error?.message).toBe("プレイリストの取得に失敗しました");
+      consoleSpy.mockRestore();
+    });
+
     it("Supabaseが数値IDを返しても文字列IDで返す", async () => {
       // playlists.id は数値カラムのため JSON では number で返る
       // （数値のままだと詳細画面の playlistId.slice() でクラッシュする）

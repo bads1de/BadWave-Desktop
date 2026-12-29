@@ -45,12 +45,12 @@ const useGetPlaylist = (playlistId?: string) => {
         .eq("id", playlistId)
         .maybeSingle();
 
-      if (!data) {
-        return null;
-      }
-
       if (error) {
         throw new Error("プレイリストの取得に失敗しました");
+      }
+
+      if (!data) {
+        return null;
       }
 
       return data as Playlist;

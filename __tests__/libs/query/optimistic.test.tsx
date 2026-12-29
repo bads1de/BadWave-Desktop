@@ -66,7 +66,10 @@ describe("libs/query/optimistic", () => {
     expect(queryClient.getQueryData(queryKey)).toEqual([]);
   });
 
-  it("退避した値が無い場合は何もしないこと", async () => {
+  it("退避した値が無い場合はクエリを削除してゴーストを残さないこと", async () => {
+    const childKey = [...queryKey, "child"];
+    queryClient.setQueryData(childKey, ["keep"]);
+
     const context = await applyOptimisticUpdate<number[]>(
       queryClient,
       queryKey,
@@ -75,6 +78,19 @@ describe("libs/query/optimistic", () => {
 
     rollbackOptimisticUpdate(queryClient, queryKey, context);
 
-    expect(queryClient.getQueryData(queryKey)).toEqual([1]);
+    expect(queryClient.getQueryData(queryKey)).toBeUndefined();
+    expect(queryClient.getQueryData(childKey)).toEqual(["keep"]);
+  });
+
+  it("cancelQueries に exact: true を渡して子クエリをキャンセルしないこと", async () => {
+    const cancelSpy = jest.spyOn(queryClient, "cancelQueries");
+
+    await applyOptimisticUpdate<number[]>(
+      queryClient,
+      queryKey,
+      () => [1]
+    );
+
+    expect(cancelSpy).toHaveBeenCalledWith({ queryKey, exact: true });
   });
 });

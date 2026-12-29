@@ -38,7 +38,12 @@ const PlaylistOptionsPopover: React.FC<PlaylistOptionsPopoverProps> = ({
   const supabase = createClient();
   const { user } = useUser();
   const queryClient = useQueryClient();
-  const playlistsKey = [CACHED_QUERIES.playlists] as const;
+  const userPlaylistsKey = [
+    CACHED_QUERIES.playlists,
+    "user",
+    user?.id,
+  ] as const;
+  const playlistDetailKey = [CACHED_QUERIES.playlists, playlistId] as const;
 
   const updatePlaylistMutation = useMutation({
     mutationFn: async () => {
@@ -58,14 +63,27 @@ const PlaylistOptionsPopover: React.FC<PlaylistOptionsPopoverProps> = ({
 
       return { newTitle };
     },
-    onMutate: () =>
-      applyOptimisticUpdate<Playlist[]>(queryClient, playlistsKey, (old) =>
-        (old || []).map((p) =>
-          p.id === playlistId ? { ...p, title: newTitle } : p,
+    onMutate: async () => {
+      const [listContext, detailContext] = await Promise.all([
+        applyOptimisticUpdate<Playlist[]>(
+          queryClient,
+          userPlaylistsKey,
+          (old) =>
+            (old || []).map((p) =>
+              p.id === playlistId ? { ...p, title: newTitle } : p,
+            ),
         ),
-      ),
+        applyOptimisticUpdate<Playlist | undefined>(
+          queryClient,
+          playlistDetailKey,
+          (old) => (old ? { ...old, title: newTitle } : old),
+        ),
+      ]);
+      return { listContext, detailContext };
+    },
     onSuccess: ({ newTitle }) => {
-      queryClient.invalidateQueries({ queryKey: playlistsKey });
+      queryClient.invalidateQueries({ queryKey: userPlaylistsKey, exact: true });
+      queryClient.invalidateQueries({ queryKey: playlistDetailKey, exact: true });
       toast.success("プレイリスト名を更新しました");
       router.push(
         `${ROUTES.PLAYLISTS_DETAIL(playlistId)}?title=${encodeURIComponent(newTitle)}`
@@ -73,7 +91,8 @@ const PlaylistOptionsPopover: React.FC<PlaylistOptionsPopoverProps> = ({
       setIsEditing(false);
     },
     onError: (_error, _variables, context) => {
-      rollbackOptimisticUpdate(queryClient, playlistsKey, context);
+      rollbackOptimisticUpdate(queryClient, userPlaylistsKey, context?.listContext);
+      rollbackOptimisticUpdate(queryClient, playlistDetailKey, context?.detailContext);
       toast.error(ERROR_MESSAGES.PLAYLIST_UPDATE_FAILED);
     },
   });
@@ -95,14 +114,30 @@ const PlaylistOptionsPopover: React.FC<PlaylistOptionsPopoverProps> = ({
       }
       return { isPublic: !isPublic };
     },
-    onMutate: () =>
-      applyOptimisticUpdate<Playlist[]>(queryClient, playlistsKey, (old) =>
-        (old || []).map((p) =>
-          p.id === playlistId ? { ...p, is_public: !isPublic } : p,
+    onMutate: async () => {
+      const [listContext, detailContext] = await Promise.all([
+        applyOptimisticUpdate<Playlist[]>(
+          queryClient,
+          userPlaylistsKey,
+          (old) =>
+            (old || []).map((p) =>
+              p.id === playlistId ? { ...p, is_public: !isPublic } : p,
+            ),
         ),
-      ),
+        applyOptimisticUpdate<Playlist | undefined>(
+          queryClient,
+          playlistDetailKey,
+          (old) => (old ? { ...old, is_public: !isPublic } : old),
+        ),
+      ]);
+      return { listContext, detailContext };
+    },
     onSuccess: ({ isPublic }) => {
-      queryClient.invalidateQueries({ queryKey: playlistsKey });
+      queryClient.invalidateQueries({ queryKey: userPlaylistsKey, exact: true });
+      queryClient.invalidateQueries({ queryKey: playlistDetailKey, exact: true });
+      queryClient.invalidateQueries({
+        queryKey: [CACHED_QUERIES.publicPlaylists],
+      });
       toast.success(
         isPublic
           ? "プレイリストを公開しました"
@@ -111,7 +146,8 @@ const PlaylistOptionsPopover: React.FC<PlaylistOptionsPopoverProps> = ({
       router.refresh();
     },
     onError: (_error, _variables, context) => {
-      rollbackOptimisticUpdate(queryClient, playlistsKey, context);
+      rollbackOptimisticUpdate(queryClient, userPlaylistsKey, context?.listContext);
+      rollbackOptimisticUpdate(queryClient, playlistDetailKey, context?.detailContext);
       toast.error(ERROR_MESSAGES.PLAYLIST_VISIBILITY_UPDATE_FAILED);
     },
   });
@@ -122,30 +158,54 @@ const PlaylistOptionsPopover: React.FC<PlaylistOptionsPopoverProps> = ({
         throw new Error("Unauthorized");
       }
 
-      await supabase
+      const { error: songsError } = await supabase
         .from(TABLES.PLAYLIST_SONGS)
         .delete()
         .eq("playlist_id", playlistId)
         .eq("user_id", user.id);
 
-      await supabase
+      if (songsError) {
+        throw songsError;
+      }
+
+      const { error: playlistError } = await supabase
         .from(TABLES.PLAYLISTS)
         .delete()
         .eq("id", playlistId)
         .eq("user_id", user.id);
+
+      if (playlistError) {
+        throw playlistError;
+      }
     },
-    onMutate: () =>
-      applyOptimisticUpdate<Playlist[]>(queryClient, playlistsKey, (old) =>
-        (old || []).filter((p) => p.id !== playlistId),
-      ),
+    onMutate: async () => {
+      const [listContext, detailContext] = await Promise.all([
+        applyOptimisticUpdate<Playlist[]>(
+          queryClient,
+          userPlaylistsKey,
+          (old) => (old || []).filter((p) => p.id !== playlistId),
+        ),
+        applyOptimisticUpdate<Playlist | null | undefined>(
+          queryClient,
+          playlistDetailKey,
+          () => null,
+        ),
+      ]);
+      return { listContext, detailContext };
+    },
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: playlistsKey });
+      queryClient.invalidateQueries({ queryKey: userPlaylistsKey, exact: true });
+      queryClient.removeQueries({ queryKey: playlistDetailKey, exact: true });
+      queryClient.invalidateQueries({
+        queryKey: [CACHED_QUERIES.publicPlaylists],
+      });
       toast.success("プレイリストを削除しました");
       router.push(ROUTES.PLAYLISTS);
       router.refresh();
     },
     onError: (_error, _variables, context) => {
-      rollbackOptimisticUpdate(queryClient, playlistsKey, context);
+      rollbackOptimisticUpdate(queryClient, userPlaylistsKey, context?.listContext);
+      rollbackOptimisticUpdate(queryClient, playlistDetailKey, context?.detailContext);
       toast.error(ERROR_MESSAGES.PLAYLIST_DELETE_FAILED);
     },
   });
