@@ -1,8 +1,20 @@
+import { EventEmitter } from "events";
 import * as fs from "fs";
 import * as http from "http";
+import * as https from "https";
 import * as os from "os";
 import * as path from "path";
 import { downloadToFile } from "../../../electron/lib/download";
+
+jest.mock("https", () => {
+  const actual = jest.requireActual<typeof import("https")>("https");
+  return {
+    ...actual,
+    get: jest.fn((...args: Parameters<typeof actual.get>) =>
+      actual.get(...args),
+    ),
+  };
+});
 
 /** リクエストに応答する一時HTTPサーバーを立てる */
 function startServer(
@@ -135,6 +147,85 @@ describe("downloadToFile", () => {
       await expect(
         downloadToFile(`http://127.0.0.1:${port}/bad-redirect`, dest),
       ).rejects.toThrow(/Only HTTP\/HTTPS/);
+    } finally {
+      server.close();
+    }
+  });
+
+  it("HTTPS から HTTP へのリダイレクトダウングレードを拒否する", async () => {
+    const dest = path.join(os.tmpdir(), `badwave-downgrade-${Date.now()}.mp3`);
+    createdFiles.push(dest);
+
+    const mockReq = Object.assign(new EventEmitter(), {
+      setTimeout: jest.fn(),
+      destroy: jest.fn(),
+    });
+    const mockRes = Object.assign(new EventEmitter(), {
+      statusCode: 302,
+      headers: { location: "http://example.com/downgraded.mp3" },
+      destroy: jest.fn(),
+    });
+
+    const mockGet = https.get as unknown as jest.Mock;
+    const originalImpl = mockGet.getMockImplementation();
+    mockGet.mockImplementationOnce(((_url: unknown, cb: unknown) => {
+      if (typeof cb === "function") {
+        process.nextTick(() => cb(mockRes));
+      }
+      return mockReq;
+    }) as unknown as typeof https.get);
+
+    try {
+      await expect(
+        downloadToFile("https://example.com/start.mp3", dest),
+      ).rejects.toThrow(/HTTPS to HTTP/i);
+      expect(fs.existsSync(dest)).toBe(false);
+    } finally {
+      if (originalImpl) {
+        mockGet.mockImplementation(originalImpl);
+      }
+    }
+  });
+
+  it("Content-Length が maxBytes を超える場合はダウンロードを拒否しファイルを残さない", async () => {
+    const body = "x".repeat(50);
+    const { server, port } = await startServer((_req, res) => {
+      res.writeHead(200, { "Content-Length": String(body.length) });
+      res.end(body);
+    });
+
+    const dest = path.join(os.tmpdir(), `badwave-maxlen-${Date.now()}.mp3`);
+    createdFiles.push(dest);
+
+    try {
+      await expect(
+        downloadToFile(`http://127.0.0.1:${port}/big.mp3`, dest, {
+          maxBytes: 10,
+        }),
+      ).rejects.toThrow(/maximum size/i);
+      expect(fs.existsSync(dest)).toBe(false);
+    } finally {
+      server.close();
+    }
+  });
+
+  it("Content-Length が無くてもストリーミング中に maxBytes を超えたら中断しファイルを残さない", async () => {
+    const { server, port } = await startServer((_req, res) => {
+      res.writeHead(200);
+      res.write("a".repeat(30));
+      res.end("b".repeat(30));
+    });
+
+    const dest = path.join(os.tmpdir(), `badwave-maxstream-${Date.now()}.mp3`);
+    createdFiles.push(dest);
+
+    try {
+      await expect(
+        downloadToFile(`http://127.0.0.1:${port}/stream.mp3`, dest, {
+          maxBytes: 20,
+        }),
+      ).rejects.toThrow(/maximum size/i);
+      expect(fs.existsSync(dest)).toBe(false);
     } finally {
       server.close();
     }

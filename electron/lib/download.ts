@@ -11,9 +11,14 @@ const REDIRECT_STATUS_CODES = new Set([301, 302, 303, 307, 308]);
 /** 追従するリダイレクトの最大回数（リダイレクトループ対策） */
 const MAX_REDIRECTS = 5;
 
+/** 既定の最大ダウンロードサイズ (200MB) */
+const DEFAULT_MAX_BYTES = 200 * 1024 * 1024;
+
 export interface DownloadToFileOptions {
   /** タイムアウト (ms)。省略時は30秒 */
   timeoutMs?: number;
+  /** 最大ダウンロードサイズ (bytes)。省略時は200MB */
+  maxBytes?: number;
   /** 進捗 (0-100)。Content-Length が無いレスポンスでは呼ばれない */
   onProgress?: (percent: number) => void;
   /** 内部用: 追従済みのリダイレクト回数（呼び出し側では指定しない） */
@@ -34,6 +39,7 @@ export function downloadToFile(
 ): Promise<void> {
   const {
     timeoutMs = DOWNLOAD_TIMEOUT_MS,
+    maxBytes = DEFAULT_MAX_BYTES,
     onProgress,
     redirectCount = 0,
   } = options;
@@ -68,8 +74,8 @@ export function downloadToFile(
 
     // 失敗時: ハンドルを閉じてから書きかけのファイルを削除する
     // (Windows では開いたままのファイルを削除できないため)
-    const removePartialFile = () => {
-      file.close(() => fs.unlink(destPath, () => {}));
+    const removePartialFile = (onDone?: () => void) => {
+      file.close(() => fs.unlink(destPath, () => onDone?.()));
     };
 
     // 書き込みストリームの失敗（権限なし・容量不足・パス不正など）を拾う。
@@ -121,11 +127,20 @@ export function downloadToFile(
               `Only HTTP/HTTPS redirects are allowed: ${resolved.protocol}`,
             );
           }
+          if (
+            parsedUrl.protocol === "https:" &&
+            resolved.protocol === "http:"
+          ) {
+            throw new Error(
+              `HTTPS to HTTP redirect downgrade is not allowed: ${resolved.toString()}`,
+            );
+          }
           nextRedirectUrl = resolved.toString();
         } catch (err) {
           file.close(() => {
-            fs.unlink(destPath, () => {});
-            reject(err instanceof Error ? err : new Error(String(err)));
+            fs.unlink(destPath, () => {
+              reject(err instanceof Error ? err : new Error(String(err)));
+            });
           });
           return;
         }
@@ -153,13 +168,44 @@ export function downloadToFile(
 
       const totalSize = parseInt(response.headers["content-length"] || "0", 10);
 
-      if (onProgress && totalSize > 0) {
-        let downloadedSize = 0;
-        response.on("data", (chunk: Buffer) => {
-          downloadedSize += chunk.length;
-          onProgress(Math.round((downloadedSize / totalSize) * 100));
+      if (totalSize > maxBytes) {
+        settle(() => {
+          request.destroy();
+          response.destroy();
+          removePartialFile(() => {
+            reject(
+              new Error(
+                `Download exceeds maximum size limit (${maxBytes} bytes) for ${url}`,
+              ),
+            );
+          });
         });
+        return;
       }
+
+      let downloadedSize = 0;
+      response.on("data", (chunk: Buffer) => {
+        if (settled) return;
+        downloadedSize += chunk.length;
+        if (downloadedSize > maxBytes) {
+          settle(() => {
+            response.unpipe(file);
+            request.destroy();
+            response.destroy();
+            removePartialFile(() => {
+              reject(
+                new Error(
+                  `Download exceeds maximum size limit (${maxBytes} bytes) for ${url}`,
+                ),
+              );
+            });
+          });
+          return;
+        }
+        if (onProgress && totalSize > 0) {
+          onProgress(Math.round((downloadedSize / totalSize) * 100));
+        }
+      });
 
       response.pipe(file);
       file.on("finish", () => {
