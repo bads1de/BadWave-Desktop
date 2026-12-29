@@ -10,8 +10,38 @@ import type { SongDownloadPayload } from "../../types/local";
 import { validateInput, songDownloadPayloadSchema, songIdSchema } from "../lib/ipc-validate";
 import { getErrorMessage } from "../lib/error";
 import { isLocalSongId, extractFilePathFromLocalId } from "../lib/song-id";
-import { assertAllowedMediaPath } from "../lib/path-guard";
+import {
+  ALLOWED_MEDIA_EXTENSIONS,
+  SUPPORTED_AUDIO_EXTENSIONS,
+  SUPPORTED_IMAGE_EXTENSIONS,
+} from "../constants";
+import { assertAllowedMediaPath, hasPathTraversal } from "../lib/path-guard";
 import { downloadToFile } from "../lib/download";
+
+const ALLOWED_AUDIO_EXT_SET = new Set(SUPPORTED_AUDIO_EXTENSIONS);
+const ALLOWED_IMAGE_EXT_SET = new Set(SUPPORTED_IMAGE_EXTENSIONS);
+const ALLOWED_MEDIA_EXT_SET = new Set(ALLOWED_MEDIA_EXTENSIONS);
+
+/**
+ * offline_storage 配下かつトラバーサル・非許可拡張子を含まない削除対象パスか検証する
+ */
+function isSafeOfflineDeletePath(filePath: string, offlineDir: string): boolean {
+  if (!filePath || hasPathTraversal(filePath)) {
+    return false;
+  }
+  const ext = path.extname(filePath).toLowerCase();
+  if (!ALLOWED_MEDIA_EXT_SET.has(ext)) {
+    return false;
+  }
+  const resolvedBase = path.resolve(offlineDir);
+  const resolvedTarget = path.resolve(filePath);
+  const relative = path.relative(resolvedBase, resolvedTarget);
+  return (
+    relative.length > 0 &&
+    !relative.startsWith("..") &&
+    !path.isAbsolute(relative)
+  );
+}
 
 export const setupOfflineDownloadHandlers = () => {
   const db = getDb();
@@ -37,22 +67,31 @@ export const setupOfflineDownloadHandlers = () => {
       await fs.promises.mkdir(songsDir, { recursive: true });
       await fs.promises.mkdir(imagesDir, { recursive: true });
 
-      // URLから拡張子を取得、またはデフォルトを返すヘルパー
-      const getExtension = (url: string, fallback: string) => {
+      // URLから拡張子を取得（allowlist外・取得失敗時はfallbackを返す）
+      const getExtension = (
+        url: string,
+        fallback: string,
+        allowed: Set<string>,
+      ) => {
+        let ext = "";
         try {
           const urlObj = new URL(url);
-          const ext = path.extname(urlObj.pathname);
-          return ext || fallback;
-        } catch (e) {
+          ext = path.extname(urlObj.pathname).toLowerCase();
+        } catch {
           const match = url.match(/\.([a-z0-9]+)(?:[\?#]|$)/i);
-          return match ? `.${match[1]}` : fallback;
+          ext = match ? `.${match[1].toLowerCase()}` : "";
         }
+        return allowed.has(ext) ? ext : fallback;
       };
 
       // ローカル保存用のファイル名とパスを決定
-      const songExt = getExtension(song.song_path, ".mp3");
+      const songExt = getExtension(
+        song.song_path,
+        ".mp3",
+        ALLOWED_AUDIO_EXT_SET,
+      );
       const imageExt = song.image_path
-        ? getExtension(song.image_path, ".jpg")
+        ? getExtension(song.image_path, ".jpg", ALLOWED_IMAGE_EXT_SET)
         : ".jpg";
 
       const localSongFilename = `${songId}${songExt}`;
@@ -205,19 +244,30 @@ export const setupOfflineDownloadHandlers = () => {
         return { success: false, error: "Song not found" };
       }
 
-      // 2. ファイルを削除
-      const filesToDelete: string[] = [];
+      // 2. offline_storage 配下の安全なファイルのみ削除
+      const offlineDir = path.join(app.getPath("userData"), "offline_storage");
+      const candidatePaths: string[] = [];
 
       if (songRecord.songPath) {
-        filesToDelete.push(toLocalPath(songRecord.songPath));
+        candidatePaths.push(toLocalPath(songRecord.songPath));
       }
 
       if (songRecord.imagePath) {
-        filesToDelete.push(toLocalPath(songRecord.imagePath));
+        candidatePaths.push(toLocalPath(songRecord.imagePath));
       }
       if (songRecord.videoPath) {
-        filesToDelete.push(toLocalPath(songRecord.videoPath));
+        candidatePaths.push(toLocalPath(songRecord.videoPath));
       }
+
+      const filesToDelete = candidatePaths.filter((filePath) => {
+        if (!isSafeOfflineDeletePath(filePath, offlineDir)) {
+          console.warn(
+            `[IPC] Skipped unsafe offline file deletion: ${filePath}`,
+          );
+          return false;
+        }
+        return true;
+      });
 
       // 実際のファイルを並列削除 (存在しない場合はスキップ)
       await Promise.allSettled(

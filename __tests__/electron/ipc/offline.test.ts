@@ -2,6 +2,8 @@ import { ipcMain, app } from "electron";
 import * as fs from "fs";
 import * as http from "http";
 import * as https from "https";
+import * as path from "path";
+import { downloadToFile } from "@/electron/lib/download";
 import { generateLocalSongId } from "@/electron/lib/song-id";
 
 const mockUpdateWhere = jest.fn().mockResolvedValue(undefined);
@@ -63,6 +65,10 @@ jest.mock("@/electron/lib/error", () => ({
 
 jest.mock("@/electron/utils", () => ({
   toLocalPath: jest.fn((p: string) => p.replace("badwave://file/", "")),
+}));
+
+jest.mock("@/electron/lib/download", () => ({
+  downloadToFile: jest.fn().mockResolvedValue(undefined),
 }));
 
 describe("electron/ipc/offline", () => {
@@ -183,12 +189,61 @@ describe("electron/ipc/offline", () => {
     });
   });
 
+  describe("download-song", () => {
+    it("falls back to safe extensions when remote URLs have disallowed extensions", async () => {
+      const result = await invoke("download-song", {
+        id: "song-1",
+        userId: "user-1",
+        title: "Test Song",
+        author: "Artist",
+        song_path: "https://example.com/payload.exe",
+        image_path: "https://example.com/xss.svg",
+        created_at: new Date().toISOString(),
+      });
+
+      expect(result.success).toBe(true);
+      const calls = (downloadToFile as jest.Mock).mock.calls;
+      const expectedSongPath = path.join(
+        "/tmp/badwave",
+        "offline_storage",
+        "songs",
+        "song-1.mp3",
+      );
+      const expectedImagePath = path.join(
+        "/tmp/badwave",
+        "offline_storage",
+        "images",
+        "song-1.jpg",
+      );
+      expect(calls).toContainEqual([
+        "https://example.com/payload.exe",
+        expectedSongPath,
+      ]);
+      expect(calls).toContainEqual([
+        "https://example.com/xss.svg",
+        expectedImagePath,
+      ]);
+    });
+  });
+
   describe("delete-offline-song", () => {
     it("should clear local paths via update without deleting song record", async () => {
+      const songPath = path.join(
+        "/tmp/badwave",
+        "offline_storage",
+        "songs",
+        "song.mp3",
+      );
+      const imagePath = path.join(
+        "/tmp/badwave",
+        "offline_storage",
+        "images",
+        "image.jpg",
+      );
       mockDb.query.songs.findFirst.mockResolvedValue({
         id: "song-1",
-        songPath: "badwave://file/song.mp3",
-        imagePath: "badwave://file/image.jpg",
+        songPath: `badwave://file/${songPath}`,
+        imagePath: `badwave://file/${imagePath}`,
         videoPath: null,
       });
 
@@ -197,6 +252,8 @@ describe("electron/ipc/offline", () => {
       expect(result).toEqual({ success: true });
       expect(fs.existsSync).not.toHaveBeenCalled();
       expect(fs.promises.unlink).toHaveBeenCalledTimes(2);
+      expect(fs.promises.unlink).toHaveBeenCalledWith(songPath);
+      expect(fs.promises.unlink).toHaveBeenCalledWith(imagePath);
       expect(mockDb.delete).not.toHaveBeenCalled();
       expect(mockDb.update).toHaveBeenCalledTimes(1);
       expect(mockUpdateSet).toHaveBeenCalledWith({
@@ -205,6 +262,35 @@ describe("electron/ipc/offline", () => {
         videoPath: null,
         downloadedAt: null,
       });
+    });
+
+    it("should skip unlink for paths outside offline_storage or with disallowed extensions", async () => {
+      const warnSpy = jest.spyOn(console, "warn").mockImplementation(() => {});
+      const traversalPath = path.join(
+        "/tmp/badwave",
+        "offline_storage",
+        "..",
+        "secret.mp3",
+      );
+      const disallowedExtPath = path.join(
+        "/tmp/badwave",
+        "offline_storage",
+        "songs",
+        "evil.exe",
+      );
+      mockDb.query.songs.findFirst.mockResolvedValue({
+        id: "song-1",
+        songPath: `badwave://file/${traversalPath}`,
+        imagePath: "badwave://file/C:/Windows/win.ini",
+        videoPath: `badwave://file/${disallowedExtPath}`,
+      });
+
+      const result = await invoke("delete-offline-song", "song-1");
+
+      expect(result).toEqual({ success: true });
+      expect(fs.promises.unlink).not.toHaveBeenCalled();
+      expect(mockDb.update).toHaveBeenCalledTimes(1);
+      warnSpy.mockRestore();
     });
 
     it("should return error when song not found", async () => {
