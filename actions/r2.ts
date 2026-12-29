@@ -4,6 +4,7 @@ import { PutObjectCommand, DeleteObjectCommand } from "@aws-sdk/client-s3";
 import { sanitizeTitle } from "@/libs/utils";
 import s3Client from "@/libs/s3";
 import { requireAdmin } from "@/libs/admin";
+import { ERROR_MESSAGES } from "@/constants/errorMessages";
 import { getErrorMessage } from "../electron/lib/error";
 
 // ============================================================================
@@ -23,11 +24,88 @@ const BUCKET_URL_MAP: Record<BucketName, () => string | undefined> = {
   pulse: () => process.env.R2_PULSE_URL,
 };
 
-function getBucketBaseUrl(bucketName: string | null | undefined): string | null {
-  if (!bucketName || !Object.prototype.hasOwnProperty.call(BUCKET_URL_MAP, bucketName)) {
+function getBucketBaseUrl(
+  bucketName: string | null | undefined
+): string | null | undefined {
+  if (
+    !bucketName ||
+    !Object.prototype.hasOwnProperty.call(BUCKET_URL_MAP, bucketName)
+  ) {
     return null;
   }
-  return BUCKET_URL_MAP[bucketName as BucketName]() ?? "";
+  const url = BUCKET_URL_MAP[bucketName as BucketName]();
+  return url && url.trim().length > 0 ? url : undefined;
+}
+
+const BUCKET_ALLOWED_TYPES: Record<
+  BucketName,
+  { mimePrefixes: string[]; extensions: string[] }
+> = {
+  song: {
+    mimePrefixes: ["audio/"],
+    extensions: [
+      ".mp3",
+      ".wav",
+      ".flac",
+      ".m4a",
+      ".aac",
+      ".ogg",
+      ".opus",
+      ".webm",
+    ],
+  },
+  pulse: {
+    mimePrefixes: ["audio/"],
+    extensions: [
+      ".mp3",
+      ".wav",
+      ".flac",
+      ".m4a",
+      ".aac",
+      ".ogg",
+      ".opus",
+      ".webm",
+    ],
+  },
+  image: {
+    mimePrefixes: ["image/"],
+    extensions: [".png", ".jpg", ".jpeg", ".webp", ".gif", ".avif"],
+  },
+  video: {
+    mimePrefixes: ["video/"],
+    extensions: [".mp4", ".webm", ".mov", ".m4v", ".ogv"],
+  },
+  spotlight: {
+    mimePrefixes: ["video/"],
+    extensions: [".mp4", ".webm", ".mov", ".m4v", ".ogv"],
+  },
+};
+
+const DISALLOWED_MIMES = new Set(["image/svg+xml"]);
+
+function isAllowedFileForBucket(bucketName: BucketName, file: File): boolean {
+  const rule = BUCKET_ALLOWED_TYPES[bucketName];
+  const lastDotIndex = file.name.lastIndexOf(".");
+  const extension =
+    lastDotIndex !== -1 ? file.name.slice(lastDotIndex).toLowerCase() : "";
+  const mimeType = (file.type || "").toLowerCase();
+
+  if (mimeType && DISALLOWED_MIMES.has(mimeType)) {
+    return false;
+  }
+
+  const hasValidMime = mimeType
+    ? rule.mimePrefixes.some((prefix) => mimeType.startsWith(prefix))
+    : false;
+  const hasValidExt = extension ? rule.extensions.includes(extension) : false;
+
+  if (mimeType && !hasValidMime) {
+    return false;
+  }
+  if (extension && !hasValidExt) {
+    return false;
+  }
+  return hasValidMime || hasValidExt;
 }
 
 function isUploadableFile(value: unknown): value is File {
@@ -104,6 +182,12 @@ export async function uploadFileToR2(
         error: "不正なバケット名です",
       };
     }
+    if (!baseUrl) {
+      return {
+        success: false,
+        error: "R2の公開URLが設定されていません",
+      };
+    }
 
     const maxSize = 50 * 1024 * 1024; // 50MB
 
@@ -111,6 +195,13 @@ export async function uploadFileToR2(
       return {
         success: false,
         error: "ファイルのサイズが50MBを超えています",
+      };
+    }
+
+    if (!isAllowedFileForBucket(bucketName, file)) {
+      return {
+        success: false,
+        error: ERROR_MESSAGES.UNSUPPORTED_FILE_FORMAT,
       };
     }
 
@@ -135,7 +226,6 @@ export async function uploadFileToR2(
       Key: fileName,
       Body: buffer,
       ContentType: file.type,
-      ACL: "public-read",
     });
 
     await s3Client.send(command);

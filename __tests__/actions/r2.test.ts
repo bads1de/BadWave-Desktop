@@ -3,8 +3,13 @@
  */
 import { uploadFileToR2, deleteFileFromR2 } from "@/actions/r2";
 import { requireAdmin } from "@/libs/admin";
+import { PutObjectCommand } from "@aws-sdk/client-s3";
 
 jest.mock("@/libs/admin");
+jest.mock("@aws-sdk/client-s3", () => ({
+  PutObjectCommand: jest.fn(),
+  DeleteObjectCommand: jest.fn(),
+}));
 jest.mock("@/libs/s3", () => ({
   __esModule: true,
   default: {
@@ -92,6 +97,120 @@ describe("r2 actions", () => {
       expect(result.success).toBe(true);
       expect(result.url).toBeDefined();
       expect(result.url).toContain("r2.example.com");
+    });
+
+    it("should fail when bucket public URL env var is missing or blank", async () => {
+      const { default: s3Client } = require("@/libs/s3");
+      const originalUrl = process.env.R2_SONG_URL;
+      try {
+        delete process.env.R2_SONG_URL;
+
+        const formData = new FormData();
+        formData.append("file", mockFile);
+        formData.append("bucketName", "song");
+
+        const missingResult = await uploadFileToR2(formData);
+        expect(missingResult.success).toBe(false);
+        expect(missingResult.error).toBe("R2の公開URLが設定されていません");
+
+        process.env.R2_SONG_URL = "   ";
+        const blankResult = await uploadFileToR2(formData);
+        expect(blankResult.success).toBe(false);
+        expect(blankResult.error).toBe("R2の公開URLが設定されていません");
+        expect(s3Client.send).not.toHaveBeenCalled();
+      } finally {
+        if (originalUrl === undefined) {
+          delete process.env.R2_SONG_URL;
+        } else {
+          process.env.R2_SONG_URL = originalUrl;
+        }
+      }
+    });
+
+    it("should reject disallowed MIME type or extension for the target bucket", async () => {
+      const { default: s3Client } = require("@/libs/s3");
+      const originalSongUrl = process.env.R2_SONG_URL;
+      const originalImageUrl = process.env.R2_IMAGE_URL;
+      const originalSpotlightUrl = process.env.R2_SPOTLIGHT_URL;
+      try {
+        process.env.R2_SONG_URL = "https://r2.example.com/songs";
+        process.env.R2_IMAGE_URL = "https://r2.example.com/images";
+        process.env.R2_SPOTLIGHT_URL = "https://r2.example.com/spotlight";
+
+        const htmlFormData = new FormData();
+        htmlFormData.append(
+          "file",
+          new File(["<h1>hi</h1>"], "evil.html", { type: "text/html" })
+        );
+        htmlFormData.append("bucketName", "song");
+
+        const svgFormData = new FormData();
+        svgFormData.append(
+          "file",
+          new File(["<svg></svg>"], "xss.svg", { type: "image/svg+xml" })
+        );
+        svgFormData.append("bucketName", "image");
+
+        const mismatchFormData = new FormData();
+        mismatchFormData.append(
+          "file",
+          new File(["img"], "pic.png", { type: "image/png" })
+        );
+        mismatchFormData.append("bucketName", "spotlight");
+
+        const htmlResult = await uploadFileToR2(htmlFormData);
+        const svgResult = await uploadFileToR2(svgFormData);
+        const mismatchResult = await uploadFileToR2(mismatchFormData);
+
+        expect(htmlResult.success).toBe(false);
+        expect(htmlResult.error).toBe("サポートされていないファイル形式です");
+        expect(svgResult.success).toBe(false);
+        expect(svgResult.error).toBe("サポートされていないファイル形式です");
+        expect(mismatchResult.success).toBe(false);
+        expect(mismatchResult.error).toBe("サポートされていないファイル形式です");
+        expect(s3Client.send).not.toHaveBeenCalled();
+      } finally {
+        if (originalSongUrl === undefined) {
+          delete process.env.R2_SONG_URL;
+        } else {
+          process.env.R2_SONG_URL = originalSongUrl;
+        }
+        if (originalImageUrl === undefined) {
+          delete process.env.R2_IMAGE_URL;
+        } else {
+          process.env.R2_IMAGE_URL = originalImageUrl;
+        }
+        if (originalSpotlightUrl === undefined) {
+          delete process.env.R2_SPOTLIGHT_URL;
+        } else {
+          process.env.R2_SPOTLIGHT_URL = originalSpotlightUrl;
+        }
+      }
+    });
+
+    it("should not send ACL public-read header to R2", async () => {
+      const { default: s3Client } = require("@/libs/s3");
+      const originalUrl = process.env.R2_SONG_URL;
+      try {
+        s3Client.send.mockResolvedValue({});
+        process.env.R2_SONG_URL = "https://r2.example.com/songs";
+
+        const formData = new FormData();
+        formData.append("file", mockFile);
+        formData.append("bucketName", "song");
+
+        const result = await uploadFileToR2(formData);
+        expect(result.success).toBe(true);
+        expect(PutObjectCommand).toHaveBeenCalledWith(
+          expect.not.objectContaining({ ACL: expect.anything() })
+        );
+      } finally {
+        if (originalUrl === undefined) {
+          delete process.env.R2_SONG_URL;
+        } else {
+          process.env.R2_SONG_URL = originalUrl;
+        }
+      }
     });
   });
 
