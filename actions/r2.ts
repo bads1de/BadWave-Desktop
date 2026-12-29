@@ -30,6 +30,16 @@ function getBucketBaseUrl(bucketName: string | null | undefined): string | null 
   return BUCKET_URL_MAP[bucketName as BucketName]() ?? "";
 }
 
+function isUploadableFile(value: unknown): value is File {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    typeof (value as File).name === "string" &&
+    typeof (value as File).size === "number" &&
+    typeof (value as File).arrayBuffer === "function"
+  );
+}
+
 function isSafeObjectKey(filePath: string): boolean {
   return (
     filePath.length > 0 &&
@@ -74,16 +84,18 @@ export async function uploadFileToR2(
     // 管理者権限チェック
     await requireAdmin();
 
-    const file = formData.get("file") as File | null;
+    const rawFile = formData.get("file");
     const bucketName = formData.get("bucketName") as BucketName | null;
     const fileNamePrefix = formData.get("fileNamePrefix") as string | null;
 
-    if (!file || !bucketName) {
+    if (!isUploadableFile(rawFile) || !bucketName) {
       return {
         success: false,
         error: "ファイルとバケット名は必須です",
       };
     }
+
+    const file = rawFile;
 
     const baseUrl = getBucketBaseUrl(bucketName);
     if (baseUrl === null) {

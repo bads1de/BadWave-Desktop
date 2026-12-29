@@ -32,6 +32,9 @@ const nextConfig = {
   experimental: {
     forceSwcTransforms: true,
     optimizePackageImports: ["framer-motion"],
+    serverActions: {
+      bodySizeLimit: "50mb",
+    },
   },
   eslint: {
     ignoreDuringBuilds: true,

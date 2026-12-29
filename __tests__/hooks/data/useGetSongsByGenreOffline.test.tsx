@@ -64,7 +64,7 @@ describe("useGetSongsByGenre (Offline Support)", () => {
     });
 
     expect(mockFrom).toHaveBeenCalledWith("songs");
-    expect(mockOr).toHaveBeenCalledWith("genre.ilike.%Rock%");
+    expect(mockOr).toHaveBeenCalledWith('genre.ilike."%Rock%"');
   });
 
   it("複数のジャンルが指定された場合に正しくクエリを発行する", async () => {
@@ -86,7 +86,7 @@ describe("useGetSongsByGenre (Offline Support)", () => {
 
     await waitFor(() => {
       expect(mockOr).toHaveBeenCalledWith(
-        "genre.ilike.%Rock%,genre.ilike.%Pop%"
+        'genre.ilike."%Rock%",genre.ilike."%Pop%"'
       );
     });
   });

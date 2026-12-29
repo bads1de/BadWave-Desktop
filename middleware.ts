@@ -13,7 +13,14 @@ export async function middleware(request: NextRequest) {
 
   // ユーザーが存在しない場合（未認証）で、保護されたルートにアクセスしようとした場合
   if (!user && isProtectedRoute) {
-    return NextResponse.redirect(new URL("/", request.url));
+    const redirectResponse = NextResponse.redirect(new URL("/", request.url));
+
+    // updateSessionで設定されたCookie（セッションクリア等）をリダイレクトレスポンスに引き継ぐ
+    response.cookies.getAll().forEach((cookie) => {
+      redirectResponse.cookies.set(cookie);
+    });
+
+    return redirectResponse;
   }
 
   return response;

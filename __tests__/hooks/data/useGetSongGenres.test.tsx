@@ -61,8 +61,37 @@ describe("useGetSongsByGenres", () => {
     });
 
     expect(result.current.songGenres).toEqual(mockSongs);
-    expect(mockOr).toHaveBeenCalledWith("genre.ilike.%Pop%,genre.ilike.%Rock%");
+    expect(mockOr).toHaveBeenCalledWith(
+      'genre.ilike."%Pop%",genre.ilike."%Rock%"'
+    );
     expect(mockNeq).toHaveBeenCalledWith("id", "exclude-1");
+  });
+
+  it("特殊文字を含むジャンルを引用符でエスケープしてフィルタ注入を防ぐ", async () => {
+    const mockOr = jest.fn().mockReturnThis();
+    mockFrom.mockReturnValue({
+      select: jest.fn().mockReturnThis(),
+      or: mockOr,
+      neq: jest.fn().mockReturnThis(),
+      limit: jest.fn().mockResolvedValue({ data: [], error: null }),
+    });
+
+    renderHook(() => useGetSongsByGenres(['Pop),id.eq.1', 'Lo"Fi']), {
+      wrapper: createWrapper(),
+    });
+
+    expect(mockOr).toHaveBeenCalledWith(
+      'genre.ilike."%Pop),id.eq.1%",genre.ilike."%Lo""Fi%"'
+    );
+  });
+
+  it("空白のみのジャンル配列の場合はクエリを実行しない", () => {
+    const { result } = renderHook(() => useGetSongsByGenres(["", "   "]), {
+      wrapper: createWrapper(),
+    });
+
+    expect(result.current.songGenres).toEqual([]);
+    expect(mockFrom).not.toHaveBeenCalled();
   });
 
   it("ジャンルが空の場合はクエリを実行せずに空配列を返す", async () => {

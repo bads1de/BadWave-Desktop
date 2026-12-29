@@ -37,8 +37,23 @@ describe("middleware", () => {
       auth: { getUser: getUserMock },
     });
 
-    const nextResp = { cookies: { set: jest.fn() }, kind: "next" };
-    const redirectResp = { kind: "redirect" };
+    const sessionCookies = [
+      { name: "sb-access-token", value: "", maxAge: 0, path: "/" },
+      { name: "sb-refresh-token", value: "", maxAge: 0, path: "/" },
+    ];
+    const nextResp = {
+      cookies: {
+        getAll: jest.fn().mockReturnValue(sessionCookies),
+        set: jest.fn(),
+      },
+      kind: "next",
+    };
+    const redirectResp = {
+      cookies: {
+        set: jest.fn(),
+      },
+      kind: "redirect",
+    };
     const nextSpy = jest
       .spyOn(NextResponse, "next")
       .mockReturnValue(nextResp as any);
@@ -51,6 +66,9 @@ describe("middleware", () => {
     expect(createServerClient).toHaveBeenCalledTimes(1);
     expect(getUserMock).toHaveBeenCalledTimes(1);
     expect(redirectSpy).toHaveBeenCalledWith(new URL("/", "http://localhost:3000/account"));
+    expect(redirectResp.cookies.set).toHaveBeenCalledTimes(2);
+    expect(redirectResp.cookies.set).toHaveBeenCalledWith(sessionCookies[0]);
+    expect(redirectResp.cookies.set).toHaveBeenCalledWith(sessionCookies[1]);
     expect(res).toBe(redirectResp);
 
     nextSpy.mockRestore();

@@ -4,6 +4,7 @@ import { createClient } from "@/libs/supabase/client";
 import { useSectionQuery } from "@/libs/query/useSectionQuery";
 import { getErrorMessage } from "@/libs/utils/error";
 import { normalizeIds } from "@/libs/utils/normalizeIds";
+import { buildPostgrestFilter } from "@/libs/utils/postgrest";
 
 /**
  * 指定されたジャンルに一致する曲を取得するカスタムフック
@@ -12,25 +13,29 @@ import { normalizeIds } from "@/libs/utils/normalizeIds";
  * @param excludeId 除外する曲のID（オプション）
  */
 const useGetSongsByGenres = (genres: string[], excludeId?: string) => {
+  const genreArray = (genres ?? []).map((g) => g.trim()).filter(Boolean);
+
   const {
     data: songGenres = [],
     isLoading,
     isPaused,
   } = useSectionQuery<Song[]>({
     queryKey: [CACHED_QUERIES.songsByGenres, genres, excludeId],
-    enabled: genres.length > 0,
+    enabled: genreArray.length > 0,
     offlineFallback: [],
     // キャッシュ済みデータにも適用されるため、既存キャッシュの数値IDもここで揃う
     select: normalizeIds,
     webFn: async () => {
-      if (genres.length === 0) {
+      if (genreArray.length === 0) {
         return [];
       }
 
       let query = createClient().from(TABLES.SONGS).select("*");
 
       // ジャンルのOR条件を構築
-      const genreConditions = genres.map((genre) => `genre.ilike.%${genre}%`);
+      const genreConditions = genreArray.map((genre) =>
+        buildPostgrestFilter("genre", "ilike", `%${genre}%`)
+      );
       query = query.or(genreConditions.join(","));
 
       if (excludeId) {

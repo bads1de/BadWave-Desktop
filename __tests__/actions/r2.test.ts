@@ -45,6 +45,18 @@ describe("r2 actions", () => {
       expect(result.error).toBe("ファイルとバケット名は必須です");
     });
 
+    it("should return error when file field is not an uploadable File object", async () => {
+      const { default: s3Client } = require("@/libs/s3");
+      const formData = new FormData();
+      formData.append("file", "not-a-file");
+      formData.append("bucketName", "song");
+
+      const result = await uploadFileToR2(formData);
+      expect(result.success).toBe(false);
+      expect(result.error).toBe("ファイルとバケット名は必須です");
+      expect(s3Client.send).not.toHaveBeenCalled();
+    });
+
     it("should return error when bucketName is missing", async () => {
       const formData = new FormData();
       formData.append("file", mockFile);

@@ -58,7 +58,7 @@ describe("useGetSongsByGenre", () => {
     });
 
     expect(result.current.songs).toEqual(mockSongs);
-    expect(mockOr).toHaveBeenCalledWith("genre.ilike.%Rock%");
+    expect(mockOr).toHaveBeenCalledWith('genre.ilike."%Rock%"');
   });
 
   it("複数のジャンルで曲を検索する", async () => {
@@ -72,7 +72,36 @@ describe("useGetSongsByGenre", () => {
       wrapper: createWrapper(),
     });
 
-    expect(mockFrom().or).toHaveBeenCalledWith("genre.ilike.%Rock%,genre.ilike.%Pop%");
+    expect(mockFrom().or).toHaveBeenCalledWith(
+      'genre.ilike."%Rock%",genre.ilike."%Pop%"'
+    );
+  });
+
+  it("特殊文字を含むジャンルを引用符でエスケープしてフィルタ注入を防ぐ", async () => {
+    const mockOr = jest.fn().mockReturnThis();
+    mockFrom.mockReturnValue({
+      select: jest.fn().mockReturnThis(),
+      or: mockOr,
+      order: jest.fn().mockResolvedValue({ data: [], error: null }),
+    });
+
+    renderHook(() => useGetSongsByGenre(['Rock),id.eq.1', 'City"Pop']), {
+      wrapper: createWrapper(),
+    });
+
+    expect(mockOr).toHaveBeenCalledWith(
+      'genre.ilike."%Rock),id.eq.1%",genre.ilike."%City""Pop%"'
+    );
+  });
+
+  it("空白や空文字のみのジャンルの場合はクエリを実行しない", () => {
+    const { result } = renderHook(() => useGetSongsByGenre(" ,  , "), {
+      wrapper: createWrapper(),
+    });
+
+    expect(result.current.songs).toEqual([]);
+    expect(result.current.isLoading).toBe(false);
+    expect(mockFrom).not.toHaveBeenCalled();
   });
 
   it("ジャンルが空の場合はクエリを実行しない", () => {
