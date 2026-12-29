@@ -97,6 +97,9 @@ export const externalUrlSchema = z
     { message: "Only http/https URLs are allowed" },
   );
 
+const SUPABASE_AUTH_HOST_PATTERN =
+  /^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.supabase\.(co|in)$/i;
+
 /**
  * 認証用URLスキーマ: 信頼できる OAuth プロバイダー (https) またはローカルコールバック (http://localhost|127.0.0.1) のみ許可
  */
@@ -110,8 +113,7 @@ export const authUrlSchema = externalUrlSchema.refine(
 
       if (
         u.protocol === "https:" &&
-        (u.hostname.endsWith(".supabase.co") ||
-          u.hostname.endsWith(".supabase.in") ||
+        (SUPABASE_AUTH_HOST_PATTERN.test(u.hostname) ||
           u.hostname === "accounts.google.com")
       ) {
         return true;
@@ -120,7 +122,7 @@ export const authUrlSchema = externalUrlSchema.refine(
       if (
         u.protocol === "http:" &&
         (u.hostname === "localhost" || u.hostname === "127.0.0.1") &&
-        u.pathname.includes("/auth/callback")
+        u.pathname === "/auth/callback"
       ) {
         return true;
       }

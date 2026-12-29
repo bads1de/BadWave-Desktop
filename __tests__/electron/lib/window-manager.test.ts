@@ -143,6 +143,37 @@ describe("electron/lib/window-manager", () => {
     expect(win.show).toHaveBeenCalledTimes(1);
   });
 
+  it("sets sandbox: true in webPreferences, escapes error message HTML, and preserves <code> in dev error page", async () => {
+    mockIsDev = false;
+    mockStartNextServer.mockResolvedValueOnce(13001);
+    mockLoadURL
+      .mockRejectedValueOnce(new Error('<script>alert("xss")</script>'))
+      .mockResolvedValueOnce(undefined);
+
+    const win = (await createMainWindow()) as unknown as MockBrowserWindow;
+    expect(
+      (win.options.webPreferences as Record<string, unknown>).sandbox,
+    ).toBe(true);
+    const prodErrorUrl = mockLoadURL.mock.calls[1][0] as string;
+    const prodHtml = decodeURIComponent(
+      prodErrorUrl.replace("data:text/html;charset=utf-8,", ""),
+    );
+    expect(prodHtml).not.toContain("<script>");
+    expect(prodHtml).toContain("&lt;script&gt;alert(&quot;xss&quot;)&lt;/script&gt;");
+
+    mockLoadURL.mockReset();
+    mockIsDev = true;
+    mockLoadURL
+      .mockRejectedValueOnce(new Error("dev server down"))
+      .mockResolvedValueOnce(undefined);
+    await createMainWindow();
+    const devErrorUrl = mockLoadURL.mock.calls[1][0] as string;
+    const devHtml = decodeURIComponent(
+      devErrorUrl.replace("data:text/html;charset=utf-8,", ""),
+    );
+    expect(devHtml).toContain("<code>npm run dev</code>");
+  });
+
   it("createMiniPlayer も show: false で生成し ready-to-show で show する", async () => {
     const miniWin = (await createMiniPlayer()) as unknown as MockBrowserWindow;
 

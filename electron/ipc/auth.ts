@@ -15,6 +15,8 @@ import {
 import type { CachedUser } from "../../types/local";
 
 export function setupAuthHandlers() {
+  let authWindow: BrowserWindow | null = null;
+
   /**
    * 外部ブラウザでGoogle認証を開始
    */
@@ -53,8 +55,14 @@ export function setupAuthHandlers() {
         throw new Error("メインウィンドウが見つかりません");
       }
 
+      // 多重起動を防止し、既存の認証ウィンドウがあればフォーカスする
+      if (authWindow && !authWindow.isDestroyed()) {
+        authWindow.focus();
+        return { success: true };
+      }
+
       // 認証用の小さなBrowserWindowを作成
-      const authWindow = new BrowserWindow({
+      const currentAuthWindow = new BrowserWindow({
         parent: mainWindow,
         modal: true,
         show: false,
@@ -62,21 +70,30 @@ export function setupAuthHandlers() {
         height: 600,
         webPreferences: { ...SECURE_WEB_PREFERENCES },
       });
+      authWindow = currentAuthWindow;
 
-      authWindow.once("ready-to-show", () => {
-        authWindow.show();
+      currentAuthWindow.once("ready-to-show", () => {
+        currentAuthWindow.show();
       });
 
-      authWindow.loadURL(authUrl);
+      currentAuthWindow.loadURL(authUrl);
 
-      // 認証完了時にウィンドウを閉じる
-      authWindow.webContents.on("will-navigate", (event, url) => {
-        if (url.includes("/auth/callback")) {
-          authWindow.close();
+      // 認証完了時にウィンドウを閉じる（pathname の完全一致で判定）
+      currentAuthWindow.webContents.on("will-navigate", (_event, url) => {
+        try {
+          const parsed = new URL(url);
+          if (parsed.pathname === "/auth/callback") {
+            currentAuthWindow.close();
+          }
+        } catch {
+          // 不正なURLは無視する
         }
       });
 
-      authWindow.on("closed", () => {
+      currentAuthWindow.on("closed", () => {
+        if (authWindow === currentAuthWindow) {
+          authWindow = null;
+        }
         // 認証ウィンドウが閉じられたことをレンダラーに通知（認証完了の検知用）
         sendToMainWindow(CHANNELS.AUTH_WINDOW_CLOSED);
       });

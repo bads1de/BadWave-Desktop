@@ -126,6 +126,15 @@ describe("electron/lib/ipc-validate", () => {
       expect(() =>
         authUrlSchema.parse("http://localhost:3000@evil.com/auth/callback"),
       ).toThrow();
+      expect(() =>
+        authUrlSchema.parse("http://localhost:3000/other/auth/callback/extra"),
+      ).toThrow();
+      expect(() =>
+        authUrlSchema.parse("https://evil.sub.supabase.co/auth/v1/callback"),
+      ).toThrow();
+      expect(() =>
+        authUrlSchema.parse("https://-bad.supabase.co/auth/v1/callback"),
+      ).toThrow();
     });
 
     it("should reject arbitrary URLs", () => {

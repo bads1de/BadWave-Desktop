@@ -60,6 +60,7 @@ function attachGracefulShow(win: BrowserWindow, onShown?: () => void) {
 export const SECURE_WEB_PREFERENCES = {
   nodeIntegration: false,
   contextIsolation: true,
+  sandbox: true,
 } as const;
 
 // メインウィンドウの取得
@@ -84,6 +85,15 @@ export function sendToMainWindow(channel: string, ...args: unknown[]): boolean {
   return true;
 }
 
+function escapeHtml(text: string): string {
+  return text
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
 /**
  * 起動失敗時などに表示するエラーページを data URL として生成する
  */
@@ -95,7 +105,7 @@ function errorPageDataUrl(heading: string, messages: string[]): string {
       `<html>
         <head><style>body{background:#121212;color:#fff;font-family:sans-serif;padding:40px;}</style></head>
         <body>
-          <h1>${heading}</h1>
+          <h1>${escapeHtml(heading)}</h1>
           ${paragraphs}
         </body>
       </html>`,
@@ -265,7 +275,7 @@ export async function createMainWindow() {
       await mainWindow.loadURL(
         errorPageDataUrl("アプリケーションの起動に失敗しました", [
           "アプリケーションを再インストールしてください。",
-          `エラー: ${err}`,
+          `エラー: ${escapeHtml(String(err))}`,
         ]),
       );
       showNow();
